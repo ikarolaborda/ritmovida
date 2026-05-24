@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Database\Factories\BodyCompositionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable([
+    'user_id',
+    'scale_reading_id',
+    'body_fat_pct',
+    'visceral_fat',
+    'water_pct',
+    'muscle_mass_g',
+    'bone_mass_g',
+    'bmr_kcal',
+    'metabolic_age',
+    'bmi',
+])]
+class BodyComposition extends Model
+{
+    /** @use HasFactory<BodyCompositionFactory> */
+    use HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'body_fat_pct' => 'decimal:2',
+            'visceral_fat' => 'decimal:1',
+            'water_pct' => 'decimal:2',
+            'muscle_mass_g' => 'integer',
+            'bone_mass_g' => 'integer',
+            'bmr_kcal' => 'integer',
+            'metabolic_age' => 'integer',
+            'bmi' => 'decimal:1',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<ScaleReading, $this>
+     */
+    public function scaleReading(): BelongsTo
+    {
+        return $this->belongsTo(ScaleReading::class);
+    }
+}
