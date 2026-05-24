@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Default timezone / units
+    |--------------------------------------------------------------------------
+    |
+    | Applied to scheduled coaching reports, daily log boundaries, and any
+    | display layer that needs to render dates in the user's local context
+    | before a per-user override exists.
+    |
+    */
+
+    'timezone' => env('HEARTBEAT_TIMEZONE', 'UTC'),
+
+    'units' => env('HEARTBEAT_UNITS', 'metric'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI Health Coach (Prism PHP)
+    |--------------------------------------------------------------------------
+    */
+
+    'coach' => [
+        'provider' => env('PRISM_DEFAULT_PROVIDER', 'openai'),
+        'model' => env('PRISM_DEFAULT_MODEL', 'gpt-4o-mini'),
+        'max_tool_steps' => (int) env('COACH_MAX_TOOL_STEPS', 6),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bluetooth — Xiaomi Mi Body Composition Scale 2
+    |--------------------------------------------------------------------------
+    |
+    | Service and characteristic UUIDs follow the Bluetooth SIG Body
+    | Composition Service (0x181B / 0x2A9C) which the Mi BCS2 advertises
+    | with its Mi-custom 13-byte payload (year LE u16, month, day, hour,
+    | min, sec, impedance LE u16, weight LE u16 in 200 g units).
+    |
+    */
+
+    'scale' => [
+        'service_uuid' => env('SCALE_SERVICE_UUID', '0000181b-0000-1000-8000-00805f9b34fb'),
+        'weight_characteristic_uuid' => env('SCALE_WEIGHT_CHAR_UUID', '00002a9c-0000-1000-8000-00805f9b34fb'),
+        'name_prefixes' => array_values(array_filter(
+            array_map('trim', explode(',', (string) env('SCALE_DEVICE_NAME_PREFIXES', 'MIBCS,MIBFS,MI_SCALE2,MI SCALE2')))
+        )),
+        'bridge_token_name' => env('SCALE_BRIDGE_TOKEN_NAME', 'scale-bridge'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Web search (Tavily)
+    |--------------------------------------------------------------------------
+    */
+
+    'search' => [
+        'tavily' => [
+            'endpoint' => env('TAVILY_ENDPOINT', 'https://api.tavily.com'),
+            'key' => env('TAVILY_API_KEY'),
+            'default_depth' => env('TAVILY_DEFAULT_DEPTH', 'advanced'),
+            'default_max_results' => (int) env('TAVILY_DEFAULT_MAX_RESULTS', 5),
+        ],
+    ],
+
+];
