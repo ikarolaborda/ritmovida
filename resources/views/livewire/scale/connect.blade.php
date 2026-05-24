@@ -1,0 +1,213 @@
+<?php
+
+use App\Actions\Scale\IngestScaleReading;
+use App\Enums\ScaleSourceEnum;
+use App\Models\ScaleReading;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Js;
+use Livewire\Attributes\Computed;
+use Livewire\Volt\Component;
+
+new class extends Component
+{
+    public string $status = 'idle';
+
+    public ?string $lastError = null;
+
+    public ?int $lastReadingId = null;
+
+    public function ingest(string $rawHex, ?string $deviceAddress = null): void
+    {
+        $this->status = 'saving';
+        $this->lastError = null;
+
+        try {
+            $reading = app(IngestScaleReading::class)->execute(
+                user: auth()->user(),
+                payload: [
+                    'raw_hex' => $rawHex,
+                    'device_address' => $deviceAddress,
+                ],
+                source: ScaleSourceEnum::WebBluetooth,
+            );
+
+            $this->lastReadingId = $reading->id;
+            $this->status = 'saved';
+
+            $this->dispatch('scale-reading-ingested', readingId: $reading->id);
+        } catch (\Throwable $exception) {
+            $this->status = 'error';
+            $this->lastError = $exception->getMessage();
+
+            Log::warning('scale.web_bluetooth.ingest_failed', [
+                'user_id' => auth()->id(),
+                'raw_hex' => $rawHex,
+                'error' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    #[Computed]
+    public function lastReading(): ?ScaleReading
+    {
+        if ($this->lastReadingId === null) {
+            return null;
+        }
+
+        return ScaleReading::query()
+            ->with('bodyComposition')
+            ->find($this->lastReadingId);
+    }
+
+    #[Computed]
+    public function bluetoothConfig(): array
+    {
+        return [
+            'service_uuid' => config('heartbeat.scale.service_uuid'),
+            'weight_char_uuid' => config('heartbeat.scale.weight_characteristic_uuid'),
+            'name_prefixes' => config('heartbeat.scale.name_prefixes'),
+        ];
+    }
+}; ?>
+
+{{-- Blade does not run the @js() directive inside a Blade-component's
+     attribute value, so we render the JSON via {{ Js::from() }} instead. --}}
+<flux:card x-data="scalePairing({{ Js::from($this->bluetoothConfig) }})" class="space-y-4">
+    <div class="flex items-start justify-between gap-3">
+        <div>
+            <flux:heading>Pair your scale</flux:heading>
+            <flux:text class="mt-1 text-sm text-zinc-500">
+                Connect via Web Bluetooth (Chrome/Edge desktop or Android). Safari/iOS users should install the Python sidecar.
+            </flux:text>
+        </div>
+        <flux:badge x-show="status === 'connected'" color="emerald">Connected</flux:badge>
+        <flux:badge x-show="status === 'scanning'" color="amber">Scanning</flux:badge>
+        <flux:badge x-show="status === 'error'" color="rose" x-text="errorMessage || 'Error'"></flux:badge>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+        <flux:button x-on:click="connect()" x-bind:disabled="status === 'scanning' || status === 'connected'" variant="primary" icon="signal">
+            <span x-text="status === 'connected' ? 'Listening…' : 'Connect scale'"></span>
+        </flux:button>
+
+        <flux:button x-on:click="disconnect()" x-bind:disabled="status !== 'connected'" variant="ghost">
+            Disconnect
+        </flux:button>
+
+        <flux:text class="text-xs text-zinc-400" x-show="!supported">
+            Web Bluetooth is unavailable in this browser. Use Chrome/Edge or the Python sidecar.
+        </flux:text>
+    </div>
+
+    @if ($this->lastReading)
+        <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+            <flux:heading size="sm">Latest reading</flux:heading>
+            <dl class="mt-2 grid grid-cols-2 gap-y-1 text-sm">
+                <dt class="text-zinc-500">Weight</dt>
+                <dd>{{ $this->lastReading->weightInKg() }} kg</dd>
+                @if ($this->lastReading->impedance_ohm)
+                    <dt class="text-zinc-500">Impedance</dt>
+                    <dd>{{ $this->lastReading->impedance_ohm }} Ω</dd>
+                @endif
+                @if ($this->lastReading->bodyComposition?->body_fat_pct)
+                    <dt class="text-zinc-500">Body fat</dt>
+                    <dd>{{ $this->lastReading->bodyComposition->body_fat_pct }} %</dd>
+                @endif
+                @if ($this->lastReading->bodyComposition?->bmi)
+                    <dt class="text-zinc-500">BMI</dt>
+                    <dd>{{ $this->lastReading->bodyComposition->bmi }}</dd>
+                @endif
+            </dl>
+        </div>
+    @endif
+
+    @if ($lastError)
+        <flux:callout variant="danger">{{ $lastError }}</flux:callout>
+    @endif
+</flux:card>
+
+@script
+<script>
+Alpine.data('scalePairing', (config) => ({
+    status: 'idle',
+    supported: typeof navigator !== 'undefined' && !! navigator.bluetooth,
+    errorMessage: '',
+    device: null,
+    characteristic: null,
+
+    async connect() {
+        if (! this.supported) {
+            this.status = 'error';
+            this.errorMessage = 'Web Bluetooth not supported';
+            return;
+        }
+
+        try {
+            this.status = 'scanning';
+            const filters = (config.name_prefixes || []).map(prefix => ({ namePrefix: prefix }));
+            filters.push({ services: [config.service_uuid] });
+
+            this.device = await navigator.bluetooth.requestDevice({
+                filters,
+                optionalServices: [config.service_uuid],
+            });
+
+            this.device.addEventListener('gattserverdisconnected', () => {
+                this.status = 'idle';
+            });
+
+            const server = await this.device.gatt.connect();
+            const service = await server.getPrimaryService(config.service_uuid);
+            this.characteristic = await service.getCharacteristic(config.weight_char_uuid);
+
+            await this.characteristic.startNotifications();
+            this.characteristic.addEventListener('characteristicvaluechanged', (event) => {
+                this.handleNotification(event.target.value);
+            });
+
+            this.status = 'connected';
+            this.errorMessage = '';
+        } catch (error) {
+            // The user dismissing the device chooser is not a real failure — just
+            // return to idle so the Connect button is usable again.
+            if (error.name === 'NotFoundError' || error.name === 'AbortError') {
+                this.status = 'idle';
+                this.errorMessage = '';
+                return;
+            }
+
+            this.status = 'error';
+            this.errorMessage = error.message || String(error);
+        }
+    },
+
+    handleNotification(dataView) {
+        const bytes = new Uint8Array(dataView.buffer);
+        const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+
+        const stabilized = (bytes[1] & 0x20) !== 0;
+        if (! stabilized) {
+            return;
+        }
+
+        const deviceId = this.device ? this.device.id : null;
+        this.$wire.call('ingest', hex, deviceId);
+    },
+
+    async disconnect() {
+        try {
+            if (this.characteristic) {
+                await this.characteristic.stopNotifications();
+            }
+            if (this.device && this.device.gatt.connected) {
+                this.device.gatt.disconnect();
+            }
+        } catch (error) {
+            this.errorMessage = error.message || String(error);
+        } finally {
+            this.status = 'idle';
+        }
+    },
+}));
+</script>
+@endscript

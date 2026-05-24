@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Actions\Scale\IngestScaleReading;
+use App\Enums\ScaleSourceEnum;
+use App\Http\Requests\Api\V1\StoreScaleReadingRequest;
+use App\Http\Resources\Api\V1\ScaleReadingResource;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+
+final class ScaleReadingController
+{
+    public function __construct(private readonly IngestScaleReading $ingest) {}
+
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $readings = $request->user()
+            ->scaleReadings()
+            ->with('bodyComposition')
+            ->orderByDesc('measured_at')
+            ->limit((int) $request->integer('limit', 30))
+            ->get();
+
+        return ScaleReadingResource::collection($readings);
+    }
+
+    public function store(StoreScaleReadingRequest $request): JsonResponse
+    {
+        $source = ScaleSourceEnum::tryFrom((string) $request->input('source', ScaleSourceEnum::Sidecar->value))
+            ?? ScaleSourceEnum::Sidecar;
+
+        $reading = $this->ingest->execute(
+            user: $request->user(),
+            payload: $request->validated(),
+            source: $source,
+        );
+
+        $status = $reading->wasRecentlyCreated ?
+            JsonResponse::HTTP_CREATED : 
+            JsonResponse::HTTP_OK;
+
+        return ScaleReadingResource::make($reading->load('bodyComposition'))
+            ->response()
+            ->setStatusCode($status);
+    }
+}
