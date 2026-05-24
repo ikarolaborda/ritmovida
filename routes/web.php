@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\Auth\LogoutController;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
+use Livewire\Volt\Volt;
+
+Route::redirect('/', '/dashboard');
+
+Route::middleware('guest')->group(function (): void {
+    Volt::route('/login', 'auth.login')
+        ->name('login');
+
+    Volt::route('/register', 'auth.register')
+        ->name('register');
+});
+
+Route::middleware('auth')->group(function (): void {
+    Volt::route('/dashboard', 'pages.dashboard')
+        ->name('dashboard');
+
+    Volt::route('/measurements', 'pages.measurements.index')
+        ->name('measurements.index');
+
+    Volt::route('/meals', 'pages.meals.index')
+        ->name('meals.index');
+
+    Volt::route('/workouts', 'pages.workouts.index')
+        ->name('workouts.index');
+
+    Volt::route('/goals', 'pages.goals.index')
+        ->name('goals.index');
+
+    Volt::route('/coach', 'pages.coach.chat')
+        ->name('coach');
+
+    Volt::route('/profile', 'pages.profile.edit')
+        ->name('profile.edit');
+
+    Route::post('/logout', LogoutController::class)->name('logout');
+});
