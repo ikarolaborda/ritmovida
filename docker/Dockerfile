@@ -1,0 +1,223 @@
+# syntax=docker/dockerfile:1.7
+
+# Heartbeat — multi-stage Dockerfile.
+#
+# Stages (each is reusable as a `target:` from docker-compose or `docker buildx build --target=...`):
+#
+#   base              shared PHP 8.5 runtime + extensions + composer + tini + unprivileged user
+#   composer-prod     `composer install --no-dev` with a BuildKit cache mount      → /app/vendor
+#   composer-dev      `composer install` (incl. dev deps) with a BuildKit cache mount
+#   node-deps         `npm ci` with a BuildKit cache mount                        → /app/node_modules
+#   frontend-build    `npm run build` (Vite) using node-deps                       → /app/public/build
+#   app-dev           base + composer-dev + node binaries; entrypoint bootstraps a dev container
+#   app-prod          base + composer-prod + frontend-build assets baked in; runs read-only
+#   ci                base + composer-dev as root, optimized for CI/test runs
+#
+# The default `target` is `app-dev`. docker-compose.yml selects per service.
+
+ARG PHP_VERSION=8.5
+ARG NODE_VERSION=24
+ARG COMPOSER_VERSION=2
+
+# -----------------------------------------------------------------------------
+# composer-bin — pinned composer image, used as a `COPY --from=` source.
+# Promoting it to a named stage means the version ARG only needs to resolve
+# here (in a `FROM` line, where global ARGs are always visible).
+# -----------------------------------------------------------------------------
+FROM composer:${COMPOSER_VERSION} AS composer-bin
+
+# -----------------------------------------------------------------------------
+# base — installed once, reused everywhere
+# -----------------------------------------------------------------------------
+FROM php:${PHP_VERSION}-fpm-alpine AS base
+
+ARG APP_USER=heartbeat
+ARG APP_UID=1000
+ARG APP_GID=1000
+
+ENV COMPOSER_ALLOW_SUPERUSER=1 \
+    COMPOSER_NO_INTERACTION=1 \
+    COMPOSER_MEMORY_LIMIT=-1 \
+    PHP_OPCACHE_VALIDATE_TIMESTAMPS=1 \
+    PHP_OPCACHE_MAX_ACCELERATED_FILES=20000 \
+    PHP_OPCACHE_MEMORY_CONSUMPTION=192 \
+    PHP_OPCACHE_INTERNED_STRINGS_BUFFER=16 \
+    PATH=/var/www/html/vendor/bin:$PATH
+
+# Minimal Alpine runtime tools that we want regardless of which PHP extensions
+# end up installed (shell, healthcheck client, tini for PID 1, tzdata, git for
+# composer's VCS sources, …).
+RUN apk add --no-cache \
+        bash \
+        ca-certificates \
+        curl \
+        fcgi \
+        git \
+        tini \
+        tzdata \
+        unzip
+
+# `install-php-extensions` (mlocati) is the de-facto standard for PHP Docker
+# images. It resolves the right system packages, pulls prebuilt extension
+# binaries where available, falls back to PECL when needed, and cleans up the
+# build toolchain afterwards — including the PHP 8.5 + redis case where the
+# raw `pecl install redis` recipe currently breaks.
+ADD --chmod=0755 \
+    https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions \
+    /usr/local/bin/install-php-extensions
+
+RUN install-php-extensions \
+        bcmath \
+        gd \
+        intl \
+        opcache \
+        pcntl \
+        pdo_pgsql \
+        pgsql \
+        redis \
+        zip \
+    && rm -rf /tmp/* /var/cache/apk/*
+
+# Composer binary comes from the official composer image (via the
+# `composer-bin` stage) to avoid re-running an installer script on every build.
+COPY --from=composer-bin /usr/bin/composer /usr/bin/composer
+
+COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-heartbeat.ini
+COPY docker/php/php-fpm.conf /usr/local/etc/php-fpm.d/zz-heartbeat.conf
+COPY docker/php/entrypoint.sh /usr/local/bin/heartbeat-entrypoint
+RUN chmod +x /usr/local/bin/heartbeat-entrypoint
+
+RUN addgroup -g "${APP_GID}" "${APP_USER}" \
+    && adduser -D -u "${APP_UID}" -G "${APP_USER}" -s /bin/bash "${APP_USER}"
+
+WORKDIR /var/www/html
+
+# `tini` reaps zombies and forwards SIGTERM cleanly (matters most for the
+# queue/scheduler workers that should drain on shutdown).
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/heartbeat-entrypoint"]
+CMD ["php-fpm", "-F"]
+
+EXPOSE 9000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD SCRIPT_NAME=/_ping SCRIPT_FILENAME=/_ping REQUEST_METHOD=GET \
+        cgi-fcgi -bind -connect 127.0.0.1:9000 || exit 1
+
+# -----------------------------------------------------------------------------
+# composer-prod — vendor/ without dev dependencies (used by app-prod & ci)
+# -----------------------------------------------------------------------------
+# NOTE: we deliberately keep `--no-scripts` (post-install scripts like
+# package:discover need the app source, which is not in this stage) but DROP
+# `--no-autoloader` so the resulting vendor/ tree actually contains
+# vendor/autoload.php. The autoloader is regenerated with --optimize in the
+# `app-prod` stage once the source has been copied in.
+FROM base AS composer-prod
+WORKDIR /app
+RUN --mount=type=cache,target=/root/.composer/cache,sharing=locked \
+    --mount=type=bind,source=composer.json,target=composer.json \
+    --mount=type=bind,source=composer.lock,target=composer.lock \
+    composer install \
+        --no-dev \
+        --prefer-dist \
+        --no-progress \
+        --no-scripts
+
+# -----------------------------------------------------------------------------
+# composer-dev — vendor/ with dev dependencies (used by app-dev & ci)
+# -----------------------------------------------------------------------------
+FROM base AS composer-dev
+WORKDIR /app
+RUN --mount=type=cache,target=/root/.composer/cache,sharing=locked \
+    --mount=type=bind,source=composer.json,target=composer.json \
+    --mount=type=bind,source=composer.lock,target=composer.lock \
+    composer install \
+        --prefer-dist \
+        --no-progress \
+        --no-scripts
+
+# -----------------------------------------------------------------------------
+# node-runtime — pinned Node image, reused by every Node-flavored stage and as
+# the source for the Node binaries we copy into `app-dev`.
+# -----------------------------------------------------------------------------
+FROM node:${NODE_VERSION}-alpine AS node-runtime
+
+# -----------------------------------------------------------------------------
+# node-deps — node_modules cache (only Node lives here; no PHP)
+# -----------------------------------------------------------------------------
+FROM node-runtime AS node-deps
+WORKDIR /app
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    --mount=type=bind,source=package.json,target=package.json \
+    --mount=type=bind,source=package-lock.json,target=package-lock.json \
+    npm ci --no-audit --no-fund
+
+# -----------------------------------------------------------------------------
+# frontend-build — Vite production assets
+# -----------------------------------------------------------------------------
+FROM node-runtime AS frontend-build
+WORKDIR /app
+COPY --from=node-deps /app/node_modules ./node_modules
+COPY . .
+RUN --mount=type=cache,target=/app/node_modules/.cache,sharing=locked \
+    npm run build
+
+# -----------------------------------------------------------------------------
+# app-dev — what `docker compose up` boots locally
+# -----------------------------------------------------------------------------
+FROM base AS app-dev
+
+# Bring in the node binaries so engineers can run `npm run dev` inside the
+# container without us needing a sidecar service. Copying from the pinned
+# `node-runtime` stage (instead of a parameterized image reference) lets
+# BuildKit resolve the source without re-declaring ARG NODE_VERSION here.
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/
+COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+# Seed the bind-mounted vendor/node_modules volumes with sane defaults so the
+# first `compose up` works even before the host has run composer/npm.
+COPY --from=composer-dev --chown=heartbeat:heartbeat /app/vendor /var/www/html/vendor
+COPY --from=node-deps --chown=heartbeat:heartbeat /app/node_modules /var/www/html/node_modules
+
+ENV APP_ENV=local \
+    APP_DEBUG=true \
+    PHP_OPCACHE_VALIDATE_TIMESTAMPS=1
+
+USER heartbeat
+
+# -----------------------------------------------------------------------------
+# ci — same as app-dev but runs as root (CI runners frequently need it)
+# -----------------------------------------------------------------------------
+FROM base AS ci
+
+COPY --from=composer-dev /app/vendor /var/www/html/vendor
+COPY --chown=root:root . /var/www/html
+
+ENV APP_ENV=testing \
+    PHP_OPCACHE_VALIDATE_TIMESTAMPS=1
+
+CMD ["php", "artisan", "test", "--compact"]
+
+# -----------------------------------------------------------------------------
+# app-prod — final image with assets + autoload baked in, no source mutation
+# -----------------------------------------------------------------------------
+FROM base AS app-prod
+
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    PHP_OPCACHE_VALIDATE_TIMESTAMPS=0
+
+# Copy application source first…
+COPY --chown=heartbeat:heartbeat . /var/www/html
+
+# …then overlay the production vendor and built frontend assets.
+COPY --from=composer-prod --chown=heartbeat:heartbeat /app/vendor /var/www/html/vendor
+COPY --from=frontend-build --chown=heartbeat:heartbeat /app/public/build /var/www/html/public/build
+
+# Finalize autoload + Laravel caches once everything is in place.
+RUN composer dump-autoload --optimize --classmap-authoritative \
+    && mkdir -p storage/framework/{cache,sessions,testing,views} storage/logs bootstrap/cache \
+    && chown -R heartbeat:heartbeat storage bootstrap/cache
+
+USER heartbeat

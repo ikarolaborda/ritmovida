@@ -1,0 +1,58 @@
+# Production override — starting point for self-hosting Heartbeat.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Differences vs the dev compose:
+#   - Builds the `app-prod` stage from the multi-stage Dockerfile (vendor +
+#     Vite assets baked into the image, opcache timestamps disabled).
+#   - Drops the source bind mount so the image is immutable.
+#   - Tightens production environment defaults.
+#
+# Note: this file is a *starting point*. For a real production deployment we
+# recommend Laravel Cloud, Fly.io, or a managed Kubernetes cluster — the
+# multi-stage Dockerfile produces an image suitable for all three.
+
+services:
+  app:
+    build:
+      target: app-prod
+    image: heartbeat/app:${APP_IMAGE_TAG:-prod}
+    pull_policy: missing
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      PHP_OPCACHE_VALIDATE_TIMESTAMPS: "0"
+    volumes:
+      - app_storage:/var/www/html/storage
+
+  queue:
+    build:
+      target: app-prod
+    image: heartbeat/app:${APP_IMAGE_TAG:-prod}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      PHP_OPCACHE_VALIDATE_TIMESTAMPS: "0"
+    volumes:
+      - app_storage:/var/www/html/storage
+
+  scheduler:
+    build:
+      target: app-prod
+    image: heartbeat/app:${APP_IMAGE_TAG:-prod}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      PHP_OPCACHE_VALIDATE_TIMESTAMPS: "0"
+    volumes:
+      - app_storage:/var/www/html/storage
+
+  # Nginx still reads the public/ tree from the bind-mounted repo in prod
+  # compose. If you're shipping immutable images, run nginx + php-fpm in the
+  # same pod (k8s) or use a managed edge (Cloudflare, ALB) and skip this
+  # service entirely.
+
+volumes:
+  app_storage:
+    name: heartbeat_app_storage

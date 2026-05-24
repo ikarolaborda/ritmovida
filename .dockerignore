@@ -1,0 +1,65 @@
+# Version control + IDE
+.git
+.gitignore
+.github
+.gitattributes
+.idea
+.vscode
+.cursor
+.claude
+.agent
+
+# Dependency directories (rebuilt in their own stages)
+node_modules
+vendor
+
+# Laravel runtime artifacts
+storage/logs/*
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/testing/*
+storage/framework/views/*
+storage/debugbar
+storage/clockwork
+storage/pail
+storage/app/public
+public/build
+public/hot
+public/storage
+bootstrap/cache/*.php
+database/database.sqlite
+
+# Local env + test output
+.env
+.env.*
+!.env.example
+.phpunit.cache
+.phpunit.result.cache
+.pint.cache
+coverage
+clover.xml
+junit.xml
+tests/_output
+
+# Docs + repo metadata not needed at runtime
+README.md
+AGENTS.md
+CLAUDE.md
+LICENSE
+*.md
+docs/
+
+# Compose / Make
+Makefile
+docker-compose.override.yml
+docker-compose.*.yml
+!docker-compose.yml
+!docker-compose.prod.yml
+
+# Python sidecar — built and shipped independently
+tools/scale-bridge/.venv
+tools/scale-bridge/__pycache__
+tools/scale-bridge/.pytest_cache
+tools/scale-bridge/build
+tools/scale-bridge/dist
+tools/scale-bridge/*.egg-info
