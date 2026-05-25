@@ -21,7 +21,7 @@ new class extends Component
             ->first()
             ?? CoachConversation::query()->create([
                 'user_id' => auth()->id(),
-                'title' => 'New conversation',
+                'title' => __('New conversation'),
             ]);
 
         $this->conversationId = $conversation->id;
@@ -31,7 +31,7 @@ new class extends Component
     {
         $this->conversationId = CoachConversation::query()->create([
             'user_id' => auth()->id(),
-            'title' => 'New conversation',
+            'title' => __('New conversation'),
         ])->id;
 
         $this->draft = '';
@@ -72,7 +72,7 @@ new class extends Component
             CoachMessage::query()->create([
                 'coach_conversation_id' => $conversation->id,
                 'role' => 'assistant',
-                'content' => "I couldn't reach the coach service: {$exception->getMessage()}",
+                'content' => __("I couldn't reach the coach service: :error", ['error' => $exception->getMessage()]),
             ]);
         }
     }
@@ -93,8 +93,8 @@ new class extends Component
 
 <flux:card class="flex h-[70vh] flex-col">
     <div class="flex items-center justify-between border-b border-zinc-200 pb-3 dark:border-zinc-800">
-        <flux:heading size="sm">Conversation</flux:heading>
-        <flux:button x-on:click="$wire.startNewConversation()" size="sm" variant="ghost" icon="plus">New</flux:button>
+        <flux:heading size="sm">{{ __('Conversation') }}</flux:heading>
+        <flux:button x-on:click="$wire.startNewConversation()" size="sm" variant="ghost" icon="plus">{{ __('New') }}</flux:button>
     </div>
 
     <div class="flex-1 space-y-4 overflow-y-auto py-4" id="coach-transcript">
@@ -118,7 +118,7 @@ new class extends Component
             </div>
         @empty
             <flux:text class="text-center text-sm text-zinc-500">
-                Ask the coach about your trends, today's plate, or what to focus on next week.
+                {{ __('Ask the coach about your trends, today\'s plate, or what to focus on next week.') }}
             </flux:text>
         @endforelse
 
@@ -129,13 +129,13 @@ new class extends Component
         <div class="flex items-end gap-2">
             <flux:textarea
                 wire:model="draft"
-                placeholder="Ask anything…"
+                :placeholder="__('Ask anything…')"
                 rows="2"
                 class="flex-1"
                 x-on:keydown.enter.prevent="if (! $event.shiftKey) $wire.send()"
             />
             <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled">
-                Send
+                {{ __('Send') }}
             </flux:button>
         </div>
         @error('draft')

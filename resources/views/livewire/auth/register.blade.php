@@ -43,22 +43,22 @@ class extends Component
 }; ?>
 
 <div>
-    <flux:heading size="lg">Create your account</flux:heading>
-    <flux:text class="mt-1">Start tracking your health in seconds.</flux:text>
+    <flux:heading size="lg">{{ __('Create your account') }}</flux:heading>
+    <flux:text class="mt-1">{{ __('Start tracking your health in seconds.') }}</flux:text>
 
     <form wire:submit="register" class="mt-6 space-y-5">
-        <flux:input wire:model="name" label="Name" required autofocus autocomplete="name" />
-        <flux:input wire:model="email" label="Email" type="email" required autocomplete="email" />
-        <flux:input wire:model="password" label="Password" type="password" required autocomplete="new-password" viewable />
-        <flux:input wire:model="password_confirmation" label="Confirm password" type="password" required autocomplete="new-password" />
+        <flux:input wire:model="name" :label="__('Name')" required autofocus autocomplete="name" />
+        <flux:input wire:model="email" :label="__('Email')" type="email" required autocomplete="email" />
+        <flux:input wire:model="password" :label="__('Password')" type="password" required autocomplete="new-password" viewable />
+        <flux:input wire:model="password_confirmation" :label="__('Confirm password')" type="password" required autocomplete="new-password" />
 
         <flux:button variant="primary" type="submit" class="w-full">
-            Create account
+            {{ __('Create account') }}
         </flux:button>
     </form>
 
     <flux:text class="mt-6 text-center text-sm">
-        Already have an account?
-        <flux:link :href="route('login')" wire:navigate>Sign in</flux:link>
+        {{ __('Already have an account?') }}
+        <flux:link :href="route('login')" wire:navigate>{{ __('Sign in') }}</flux:link>
     </flux:text>
 </div>

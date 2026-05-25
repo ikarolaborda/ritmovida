@@ -22,22 +22,22 @@ new class extends Component
 <div class="space-y-6">
     <header class="flex items-end justify-between">
         <div>
-            <flux:heading size="xl">Goals</flux:heading>
-            <flux:text>Targets the coach will optimize for.</flux:text>
+            <flux:heading size="xl">{{ __('Goals') }}</flux:heading>
+            <flux:text>{{ __('Targets the coach will optimize for.') }}</flux:text>
         </div>
     </header>
 
     @if ($goals->isEmpty())
         <flux:card>
-            <flux:text class="text-sm text-zinc-500">No goals yet. Define one and the coach will tailor recommendations around it.</flux:text>
+            <flux:text class="text-sm text-zinc-500">{{ __('No goals yet. Define one and the coach will tailor recommendations around it.') }}</flux:text>
         </flux:card>
     @else
         <flux:table>
             <flux:table.columns>
-                <flux:table.column>Type</flux:table.column>
-                <flux:table.column>Target</flux:table.column>
-                <flux:table.column>Period</flux:table.column>
-                <flux:table.column>Status</flux:table.column>
+                <flux:table.column>{{ __('Type') }}</flux:table.column>
+                <flux:table.column>{{ __('Target') }}</flux:table.column>
+                <flux:table.column>{{ __('Period') }}</flux:table.column>
+                <flux:table.column>{{ __('Status') }}</flux:table.column>
             </flux:table.columns>
             <flux:table.rows>
                 @foreach ($goals as $goal)

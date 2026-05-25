@@ -20,12 +20,12 @@
             </a>
 
             <flux:navlist variant="outline">
-                <flux:navlist.item :href="route('dashboard')" icon="home" wire:navigate :current="request()->routeIs('dashboard')">Dashboard</flux:navlist.item>
-                <flux:navlist.item :href="route('measurements.index')" icon="scale" wire:navigate :current="request()->routeIs('measurements.*')">Measurements</flux:navlist.item>
-                <flux:navlist.item :href="route('meals.index')" icon="cake" wire:navigate :current="request()->routeIs('meals.*')">Meals</flux:navlist.item>
-                <flux:navlist.item :href="route('workouts.index')" icon="bolt" wire:navigate :current="request()->routeIs('workouts.*')">Workouts</flux:navlist.item>
-                <flux:navlist.item :href="route('goals.index')" icon="flag" wire:navigate :current="request()->routeIs('goals.*')">Goals</flux:navlist.item>
-                <flux:navlist.item :href="route('coach')" icon="sparkles" wire:navigate :current="request()->routeIs('coach')">Coach</flux:navlist.item>
+                <flux:navlist.item :href="route('dashboard')" icon="home" wire:navigate :current="request()->routeIs('dashboard')">{{ __('Dashboard') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('measurements.index')" icon="scale" wire:navigate :current="request()->routeIs('measurements.*')">{{ __('Measurements') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('meals.index')" icon="cake" wire:navigate :current="request()->routeIs('meals.*')">{{ __('Meals') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('workouts.index')" icon="bolt" wire:navigate :current="request()->routeIs('workouts.*')">{{ __('Workouts') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('goals.index')" icon="flag" wire:navigate :current="request()->routeIs('goals.*')">{{ __('Goals') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('coach')" icon="sparkles" wire:navigate :current="request()->routeIs('coach')">{{ __('Coach') }}</flux:navlist.item>
             </flux:navlist>
 
             <flux:spacer />
@@ -34,11 +34,11 @@
                 <flux:dropdown position="top" align="start">
                     <flux:profile :name="auth()->user()->name" :initials="\Illuminate\Support\Str::of(auth()->user()->name)->explode(' ')->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('')" />
                     <flux:menu>
-                        <flux:menu.item :href="route('profile.edit')" icon="user-circle" wire:navigate>Profile</flux:menu.item>
+                        <flux:menu.item :href="route('profile.edit')" icon="user-circle" wire:navigate>{{ __('Profile') }}</flux:menu.item>
                         <flux:menu.separator />
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
-                            <flux:menu.item as="button" type="submit" icon="arrow-right-start-on-rectangle" variant="danger">Sign out</flux:menu.item>
+                            <flux:menu.item as="button" type="submit" icon="arrow-right-start-on-rectangle" variant="danger">{{ __('Sign out') }}</flux:menu.item>
                         </form>
                     </flux:menu>
                 </flux:dropdown>

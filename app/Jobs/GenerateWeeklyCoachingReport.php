@@ -54,7 +54,7 @@ final class GenerateWeeklyCoachingReport implements ShouldQueue
                 ->withSchema($schema)
                 ->withTools($agent->tools())
                 ->withMaxSteps(max(3, $maxSteps))
-                ->withPrompt('Produce my weekly coaching report. Pull my measurements, daily logs, meals, workouts, and goals via the tools before drafting. Cite at most 3 web sources.')
+                ->withPrompt('Produce my weekly coaching report. Pull my measurements, daily logs, meals, workouts, and goals via the tools before drafting. Cite at most 3 web sources. Respond in Brazilian Portuguese (pt-BR).')
                 ->asStructured();
         } catch (\Throwable $exception) {
             Log::error('coach.weekly_report_failed', [
@@ -149,10 +149,10 @@ final class GenerateWeeklyCoachingReport implements ShouldQueue
         $sections = [];
 
         if (! empty($structured['summary'])) {
-            $sections[] = "## Summary\n\n".$structured['summary'];
+            $sections[] = '## '.__('Summary')."\n\n".$structured['summary'];
         }
 
-        foreach (['wins' => 'Wins', 'risks' => 'Risks', 'next_week_focus' => 'Next week focus', 'meal_suggestions' => 'Meal suggestions', 'workout_plan' => 'Workout plan'] as $key => $heading) {
+        foreach (['wins' => __('Wins'), 'risks' => __('Risks'), 'next_week_focus' => __('Next week focus'), 'meal_suggestions' => __('Meal suggestions'), 'workout_plan' => __('Workout plan')] as $key => $heading) {
             if (empty($structured[$key])) {
                 continue;
             }
@@ -162,7 +162,7 @@ final class GenerateWeeklyCoachingReport implements ShouldQueue
         }
 
         if (! empty($structured['sources'])) {
-            $sections[] = "## Sources\n\n".collect($structured['sources'])
+            $sections[] = '## '.__('Sources')."\n\n".collect($structured['sources'])
                 ->map(fn ($url): string => '- '.$url)
                 ->implode("\n");
         }

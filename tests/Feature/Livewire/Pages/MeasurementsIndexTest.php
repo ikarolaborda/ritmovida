@@ -42,7 +42,7 @@ final class MeasurementsIndexTest extends TestCase
 
         Volt::test('pages.measurements.index')
             ->assertSuccessful()
-            ->assertSee('Once you ingest a reading')
+            ->assertSee('Assim que você registrar uma leitura')
             ->assertDontSee('88.88 kg');
     }
 

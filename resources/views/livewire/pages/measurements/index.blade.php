@@ -41,29 +41,29 @@ new class extends Component
 <div class="space-y-6">
     <header class="flex items-end justify-between">
         <div>
-            <flux:heading size="xl">Measurements</flux:heading>
-            <flux:text>Body composition readings from your Mi Scale 2.</flux:text>
+            <flux:heading size="xl">{{ __('Measurements') }}</flux:heading>
+            <flux:text>{{ __('Body composition readings from your Mi Scale 2.') }}</flux:text>
         </div>
     </header>
 
     <livewire:scale.connect />
 
     <flux:card>
-        <flux:heading>Recent readings</flux:heading>
+        <flux:heading>{{ __('Recent readings') }}</flux:heading>
 
         @if ($readings->isEmpty())
             <flux:text class="mt-1 text-sm text-zinc-500">
-                Once you ingest a reading it will appear here. Pair your scale above, or run the Python sidecar.
+                {{ __('Once you ingest a reading it will appear here. Pair your scale above, or run the Python sidecar.') }}
             </flux:text>
         @else
             <flux:table class="mt-4">
                 <flux:table.columns>
-                    <flux:table.column>Measured</flux:table.column>
-                    <flux:table.column>Weight</flux:table.column>
-                    <flux:table.column>Body fat</flux:table.column>
-                    <flux:table.column>Water</flux:table.column>
-                    <flux:table.column>BMI</flux:table.column>
-                    <flux:table.column>Impedance</flux:table.column>
+                    <flux:table.column>{{ __('Measured') }}</flux:table.column>
+                    <flux:table.column>{{ __('Weight') }}</flux:table.column>
+                    <flux:table.column>{{ __('Body fat') }}</flux:table.column>
+                    <flux:table.column>{{ __('Water') }}</flux:table.column>
+                    <flux:table.column>{{ __('BMI') }}</flux:table.column>
+                    <flux:table.column>{{ __('Impedance') }}</flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @foreach ($readings as $reading)

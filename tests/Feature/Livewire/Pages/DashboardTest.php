@@ -39,7 +39,7 @@ final class DashboardTest extends TestCase
             ->assertSuccessful()
             ->assertSee('69.9 kg')
             ->assertDontSee('70.5 kg')
-            ->assertSee('In progress');
+            ->assertSee('Em andamento');
     }
 
     #[Test]
@@ -50,7 +50,7 @@ final class DashboardTest extends TestCase
 
         Volt::test('pages.dashboard')
             ->assertSuccessful()
-            ->assertSee('No reading yet')
-            ->assertSee('Define one in Goals');
+            ->assertSee('Nenhuma leitura ainda')
+            ->assertSee('Defina uma em Metas');
     }
 }

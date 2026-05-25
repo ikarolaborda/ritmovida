@@ -76,43 +76,43 @@ new class extends Component
             ],
         );
 
-        session()->flash('status', 'Profile updated.');
+        session()->flash('status', __('Profile updated.'));
     }
 }; ?>
 
 <div class="space-y-6">
     <header>
-        <flux:heading size="xl">Profile</flux:heading>
-        <flux:text>Anchor data the coach uses to tailor recommendations.</flux:text>
+        <flux:heading size="xl">{{ __('Profile') }}</flux:heading>
+        <flux:text>{{ __('Anchor data the coach uses to tailor recommendations.') }}</flux:text>
     </header>
 
     <flux:card>
         <form wire:submit="save" class="space-y-5">
             <div class="grid gap-5 sm:grid-cols-2">
-                <flux:input wire:model="name" label="Name" required />
-                <flux:input wire:model="email" label="Email" type="email" required />
-                <flux:select wire:model="sex" label="Sex">
+                <flux:input wire:model="name" :label="__('Name')" required />
+                <flux:input wire:model="email" :label="__('Email')" type="email" required />
+                <flux:select wire:model="sex" :label="__('Sex')">
                     <flux:select.option value="">—</flux:select.option>
-                    <flux:select.option value="female">Female</flux:select.option>
-                    <flux:select.option value="male">Male</flux:select.option>
-                    <flux:select.option value="other">Other</flux:select.option>
+                    <flux:select.option value="female">{{ __('Female') }}</flux:select.option>
+                    <flux:select.option value="male">{{ __('Male') }}</flux:select.option>
+                    <flux:select.option value="other">{{ __('Other') }}</flux:select.option>
                 </flux:select>
-                <flux:input wire:model="dob" label="Date of birth" type="date" />
-                <flux:input wire:model="height_cm" label="Height (cm)" type="number" step="0.1" />
-                <flux:select wire:model="activity_level" label="Activity level">
+                <flux:input wire:model="dob" :label="__('Date of birth')" type="date" />
+                <flux:input wire:model="height_cm" :label="__('Height (cm)')" type="number" step="0.1" />
+                <flux:select wire:model="activity_level" :label="__('Activity level')">
                     <flux:select.option value="">—</flux:select.option>
-                    <flux:select.option value="sedentary">Sedentary</flux:select.option>
-                    <flux:select.option value="light">Light</flux:select.option>
-                    <flux:select.option value="moderate">Moderate</flux:select.option>
-                    <flux:select.option value="active">Active</flux:select.option>
-                    <flux:select.option value="very_active">Very active</flux:select.option>
+                    <flux:select.option value="sedentary">{{ __('Sedentary') }}</flux:select.option>
+                    <flux:select.option value="light">{{ __('Light') }}</flux:select.option>
+                    <flux:select.option value="moderate">{{ __('Moderate') }}</flux:select.option>
+                    <flux:select.option value="active">{{ __('Active') }}</flux:select.option>
+                    <flux:select.option value="very_active">{{ __('Very active') }}</flux:select.option>
                 </flux:select>
-                <flux:input wire:model="target_weight_kg" label="Target weight (kg)" type="number" step="0.1" />
-                <flux:input wire:model="target_calories_kcal" label="Daily calorie target (kcal)" type="number" />
-                <flux:input wire:model="timezone" label="Timezone" placeholder="UTC" />
+                <flux:input wire:model="target_weight_kg" :label="__('Target weight (kg)')" type="number" step="0.1" />
+                <flux:input wire:model="target_calories_kcal" :label="__('Daily calorie target (kcal)')" type="number" />
+                <flux:input wire:model="timezone" :label="__('Timezone')" :placeholder="__('UTC')" />
             </div>
 
-            <flux:button variant="primary" type="submit">Save changes</flux:button>
+            <flux:button variant="primary" type="submit">{{ __('Save changes') }}</flux:button>
         </form>
     </flux:card>
 </div>

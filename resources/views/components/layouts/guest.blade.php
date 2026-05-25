@@ -18,7 +18,7 @@
                         <flux:icon.heart class="size-7" />
                     </div>
                     <flux:heading size="xl">{{ config('app.name', 'Heartbeat') }}</flux:heading>
-                    <flux:text class="text-center text-zinc-500">Your daily health companion.</flux:text>
+                    <flux:text class="text-center text-zinc-500">{{ __('Your daily health companion.') }}</flux:text>
                 </div>
 
                 @if (session('status'))

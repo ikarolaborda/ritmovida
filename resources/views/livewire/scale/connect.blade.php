@@ -75,46 +75,46 @@ new class extends Component
 <flux:card x-data="scalePairing({{ Js::from($this->bluetoothConfig) }})" class="space-y-4">
     <div class="flex items-start justify-between gap-3">
         <div>
-            <flux:heading>Pair your scale</flux:heading>
+            <flux:heading>{{ __('Pair your scale') }}</flux:heading>
             <flux:text class="mt-1 text-sm text-zinc-500">
-                Connect via Web Bluetooth (Chrome/Edge desktop or Android). Safari/iOS users should install the Python sidecar.
+                {{ __('Connect via Web Bluetooth (Chrome/Edge desktop or Android). Safari/iOS users should install the Python sidecar.') }}
             </flux:text>
         </div>
-        <flux:badge x-show="status === 'connected'" color="emerald">Connected</flux:badge>
-        <flux:badge x-show="status === 'scanning'" color="amber">Scanning</flux:badge>
-        <flux:badge x-show="status === 'error'" color="rose" x-text="errorMessage || 'Error'"></flux:badge>
+        <flux:badge x-show="status === 'connected'" color="emerald">{{ __('Connected') }}</flux:badge>
+        <flux:badge x-show="status === 'scanning'" color="amber">{{ __('Scanning') }}</flux:badge>
+        <flux:badge x-show="status === 'error'" color="rose" x-text="errorMessage || '{{ __('Error') }}'"></flux:badge>
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
         <flux:button x-on:click="connect()" x-bind:disabled="status === 'scanning' || status === 'connected'" variant="primary" icon="signal">
-            <span x-text="status === 'connected' ? 'Listening…' : 'Connect scale'"></span>
+            <span x-text="status === 'connected' ? '{{ __('Listening…') }}' : '{{ __('Connect scale') }}'"></span>
         </flux:button>
 
         <flux:button x-on:click="disconnect()" x-bind:disabled="status !== 'connected'" variant="ghost">
-            Disconnect
+            {{ __('Disconnect') }}
         </flux:button>
 
         <flux:text class="text-xs text-zinc-400" x-show="!supported">
-            Web Bluetooth is unavailable in this browser. Use Chrome/Edge or the Python sidecar.
+            {{ __('Web Bluetooth is unavailable in this browser. Use Chrome/Edge or the Python sidecar.') }}
         </flux:text>
     </div>
 
     @if ($this->lastReading)
         <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
-            <flux:heading size="sm">Latest reading</flux:heading>
+            <flux:heading size="sm">{{ __('Latest reading') }}</flux:heading>
             <dl class="mt-2 grid grid-cols-2 gap-y-1 text-sm">
-                <dt class="text-zinc-500">Weight</dt>
+                <dt class="text-zinc-500">{{ __('Weight') }}</dt>
                 <dd>{{ $this->lastReading->weightInKg() }} kg</dd>
                 @if ($this->lastReading->impedance_ohm)
-                    <dt class="text-zinc-500">Impedance</dt>
+                    <dt class="text-zinc-500">{{ __('Impedance') }}</dt>
                     <dd>{{ $this->lastReading->impedance_ohm }} Ω</dd>
                 @endif
                 @if ($this->lastReading->bodyComposition?->body_fat_pct)
-                    <dt class="text-zinc-500">Body fat</dt>
+                    <dt class="text-zinc-500">{{ __('Body fat') }}</dt>
                     <dd>{{ $this->lastReading->bodyComposition->body_fat_pct }} %</dd>
                 @endif
                 @if ($this->lastReading->bodyComposition?->bmi)
-                    <dt class="text-zinc-500">BMI</dt>
+                    <dt class="text-zinc-500">{{ __('BMI') }}</dt>
                     <dd>{{ $this->lastReading->bodyComposition->bmi }}</dd>
                 @endif
             </dl>
