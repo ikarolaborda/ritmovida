@@ -14,6 +14,9 @@ x-app-env: &app-env
   DB_USERNAME: ${DB_USERNAME:-heartbeat}
   DB_PASSWORD: ${DB_PASSWORD:-heartbeat}
   REDIS_HOST: redis
+  # Internal container port — redis listens on 6379 inside the network. The
+  # 63790 default below is only the *host-published* port (to avoid clashing
+  # with a local redis); it must never leak into the app's connection config.
   REDIS_PORT: 6379
   CACHE_STORE: redis
   QUEUE_CONNECTION: redis
@@ -136,7 +139,9 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-heartbeat}
       POSTGRES_INITDB_ARGS: "--data-checksums"
     ports:
-      - "${DB_PORT:-5432}:5432"
+      # Host-published port is independent of the in-container DB_PORT (5432) so
+      # a postgres already running on the host's 5432 doesn't block the stack.
+      - "${DB_HOST_PORT:-54320}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
@@ -169,7 +174,9 @@ services:
       - --maxmemory-policy
       - "allkeys-lru"
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      # Host-published port is independent of the in-container REDIS_PORT (6379)
+      # so a redis already running on the host's 6379 doesn't block the stack.
+      - "${REDIS_HOST_PORT:-63790}:6379"
     volumes:
       - redisdata:/data
     healthcheck:

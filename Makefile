@@ -12,19 +12,28 @@ export COMPOSE_BAKE
 
 .DEFAULT_GOAL := help
 
-.PHONY: help up up-watch up-tools down restart build build-prod rebuild logs ps health shell artisan composer test pint pint-test migrate fresh seed key bridge bridge-install bridge-run bridge-test issue-token prod-build prod-up prod-down
+.PHONY: help up up-watch up-tools bootstrap-app down restart build build-prod rebuild logs ps health shell artisan composer test pint pint-test migrate fresh seed key bridge bridge-install bridge-run bridge-test issue-token prod-build prod-up prod-down
 
 help: ## Show this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "Targets:\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-up: ## Boot the full dev stack in the background.
-	$(COMPOSE) up -d
+up: ## Boot the full dev stack, run migrations, and build frontend assets.
+	$(COMPOSE) up -d --wait
+	$(MAKE) bootstrap-app
 
-up-watch: ## Boot the stack and watch host paths to sync into the app container.
-	$(COMPOSE) up --watch
+up-watch: ## Boot + bootstrap, then watch host paths to sync into the container.
+	$(COMPOSE) up -d --wait
+	$(MAKE) bootstrap-app
+	$(COMPOSE) watch
 
-up-tools: ## Boot the stack and the optional tools profile (pgadmin).
-	$(COMPOSE) --profile tools up -d
+up-tools: ## Boot the stack + optional tools profile (pgadmin), then bootstrap.
+	$(COMPOSE) --profile tools up -d --wait
+	$(MAKE) bootstrap-app
+
+bootstrap-app: ## Run migrations and build frontend assets in the running app container.
+	$(COMPOSE) exec -T $(APP) php artisan migrate --force
+	$(COMPOSE) exec -T $(APP) npm run build
+	@echo "Heartbeat is ready → $${APP_URL:-http://localhost:8080}"
 
 down: ## Stop the Docker stack and remove containers.
 	$(COMPOSE) down
