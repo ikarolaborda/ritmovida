@@ -41,44 +41,7 @@ final class GenerateWeeklyCoachingReport implements ShouldQueue
 
         $agent = new HealthCoachAgent($user);
 
-        $schema = new ObjectSchema(
-            name: 'weekly_report',
-            description: "Structured weekly review of the user's health data.",
-            properties: [
-                new StringSchema('summary', '2-3 sentence overview of the week.'),
-                new ArraySchema(
-                    name: 'wins',
-                    description: 'Concrete things that went well this week.',
-                    items: new StringSchema('win', 'A single win.'),
-                ),
-                new ArraySchema(
-                    name: 'risks',
-                    description: 'Concrete risks or off-track trends.',
-                    items: new StringSchema('risk', 'A single risk.'),
-                ),
-                new ArraySchema(
-                    name: 'next_week_focus',
-                    description: '3-5 prioritized focus items for next week.',
-                    items: new StringSchema('focus', 'A single focus item.'),
-                ),
-                new ArraySchema(
-                    name: 'meal_suggestions',
-                    description: 'Concrete meal ideas aligned with the focus items.',
-                    items: new StringSchema('suggestion', 'A meal suggestion.'),
-                ),
-                new ArraySchema(
-                    name: 'workout_plan',
-                    description: 'Day-by-day workout outline for the upcoming week.',
-                    items: new StringSchema('day', 'A single training day description (e.g. "Mon: 30 min Z2 run").'),
-                ),
-                new ArraySchema(
-                    name: 'sources',
-                    description: 'URLs cited from web search, if any.',
-                    items: new StringSchema('url', 'Fully-qualified URL.'),
-                ),
-            ],
-            requiredFields: ['summary', 'wins', 'risks', 'next_week_focus'],
-        );
+        $schema = $this->reportSchema();
 
         $provider = (string) config('heartbeat.coach.provider', 'openai');
         $model = (string) config('heartbeat.coach.model', 'gpt-4o-mini');
@@ -124,6 +87,58 @@ final class GenerateWeeklyCoachingReport implements ShouldQueue
                 ->all(),
             'sources' => $structured['sources'] ?? [],
         ]);
+    }
+
+    /**
+     * Structured-output schema for the weekly report.
+     *
+     * OpenAI strict structured outputs require every property to appear in
+     * requiredFields; genuinely-optional arrays are marked nullable so the
+     * model may return null for them.
+     */
+    public function reportSchema(): ObjectSchema
+    {
+        return new ObjectSchema(
+            name: 'weekly_report',
+            description: "Structured weekly review of the user's health data.",
+            properties: [
+                new StringSchema('summary', '2-3 sentence overview of the week.'),
+                new ArraySchema(
+                    name: 'wins',
+                    description: 'Concrete things that went well this week.',
+                    items: new StringSchema('win', 'A single win.'),
+                ),
+                new ArraySchema(
+                    name: 'risks',
+                    description: 'Concrete risks or off-track trends.',
+                    items: new StringSchema('risk', 'A single risk.'),
+                ),
+                new ArraySchema(
+                    name: 'next_week_focus',
+                    description: '3-5 prioritized focus items for next week.',
+                    items: new StringSchema('focus', 'A single focus item.'),
+                ),
+                new ArraySchema(
+                    name: 'meal_suggestions',
+                    description: 'Concrete meal ideas aligned with the focus items.',
+                    items: new StringSchema('suggestion', 'A meal suggestion.'),
+                    nullable: true,
+                ),
+                new ArraySchema(
+                    name: 'workout_plan',
+                    description: 'Day-by-day workout outline for the upcoming week.',
+                    items: new StringSchema('day', 'A single training day description (e.g. "Mon: 30 min Z2 run").'),
+                    nullable: true,
+                ),
+                new ArraySchema(
+                    name: 'sources',
+                    description: 'URLs cited from web search, if any.',
+                    items: new StringSchema('url', 'Fully-qualified URL.'),
+                    nullable: true,
+                ),
+            ],
+            requiredFields: ['summary', 'wins', 'risks', 'next_week_focus', 'meal_suggestions', 'workout_plan', 'sources'],
+        );
     }
 
     /**

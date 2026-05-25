@@ -63,6 +63,24 @@ final class GenerateWeeklyCoachingReportTest extends TestCase
     }
 
     #[Test]
+    public function it_marks_every_schema_property_as_required_for_openai_strict_mode(): void
+    {
+        $schema = (new GenerateWeeklyCoachingReport(1))->reportSchema()->toArray();
+
+        $propertyNames = array_keys($schema['properties']);
+        sort($propertyNames);
+
+        $required = $schema['required'];
+        sort($required);
+
+        $this->assertSame(
+            $propertyNames,
+            $required,
+            'OpenAI strict structured outputs require every property to appear in requiredFields.',
+        );
+    }
+
+    #[Test]
     public function it_swallows_prism_errors_and_skips_persisting(): void
     {
         Http::fake();
