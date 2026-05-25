@@ -1,3 +1,45 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Heartbeat is a personal health & fitness tracker. It ingests body-composition readings from a **Xiaomi Mi Body Composition Scale 2** over Bluetooth, decodes them server-side, derives metrics, and surfaces trends plus AI coaching. Laravel 13 / PHP 8.5, Livewire 3 + Volt SFCs, Tailwind v4 + Flux, Postgres 17, Redis 7. It is not a medical device.
+
+## Commands
+
+The Docker stack is the primary path. The `Makefile` wraps `docker compose exec app …`; run `make help` for the full list.
+
+| Task | Make target | Direct (PHP 8.5 local) |
+| --- | --- | --- |
+| Boot dev stack | `make up` (`up-watch` for live sync, `up-tools` for pgAdmin) | `composer dev` |
+| Run full test suite | `make test` | `php artisan test --compact` |
+| Run one test file | — | `php artisan test --compact tests/Feature/Api/V1/ScaleReadingControllerTest.php` |
+| Filter by test name | — | `php artisan test --compact --filter=testName` |
+| Format dirty PHP | `make pint` | `vendor/bin/pint --dirty --format agent` |
+| Migrate / fresh / seed | `make migrate` / `make fresh` / `make seed` | `php artisan migrate` etc. |
+| Artisan in container | `make artisan c="route:list"` | `php artisan route:list` |
+| Shell in app container | `make shell` | — |
+| Issue sidecar token | `make issue-token user=you@example.com` | `php artisan scale:issue-token you@example.com` |
+
+Tests run against SQLite in-memory (`phpunit.xml`); all migrations are also Postgres-compatible. After editing PHP, run Pint before finalizing. Frontend changes need `npm run build` / `npm run dev` to appear.
+
+### Python scale sidecar
+
+Lives in `tools/scale-bridge/` (Python 3.11+, `bleak`). `make bridge-install`, `make bridge-run`, `make bridge-test` (pytest). It runs the same decode logic and POSTs to the same API as Web Bluetooth.
+
+## Architecture
+
+**Single source of truth for scale data.** Both Bluetooth paths — browser **Web Bluetooth** and the **Python sidecar** — upload the *same raw 13-byte hex payload* to `POST /api/v1/scale-readings` (Sanctum-authenticated, `routes/api.php`). The server decodes it with the authoritative `App\Services\Bluetooth\MiBcs2Decoder`; the JS/Python sides never become a second source of truth.
+
+**Ingestion flow:** `ScaleReadingController` → `App\Actions\Scale\IngestScaleReading` (shared by API and Livewire) → `MiBcs2Decoder` (→ `MiBcs2Measurement` value object) + `App\Services\Health\BodyCompositionCalculator` (BMI, fat%, water, muscle, BMR, visceral fat, metabolic age) → persists a `ScaleReading` + `BodyComposition`. Ingestion is **idempotent on `(user_id, measured_at, weight_g)`** so the scale's follow-up impedance frame updates the same reading instead of duplicating.
+
+**Web UI** is all Livewire Volt single-file components in `resources/views/livewire/` (auth, pages/*, scale/connect, coach/chat), routed via `Volt::route()` in `routes/web.php`. There are almost no traditional controllers — only the Sanctum API and `Auth\LogoutController`.
+
+**AI Health Coach** is in `app/Agents/HealthCoach/`. `HealthCoachAgent` composes a per-user Prism `text()` request with seven tools under `Tools/` (`SearchWebTool` via Tavily, `GetRecentMeasurementsTool`, `GetDailyLogsTool`, `GetMealSummaryTool`, `GetWorkoutSummaryTool`, `GetActiveGoalsTool`, `LogRecommendationTool`). The chat (`coach/chat.blade.php`) streams tokens via Livewire's native `$this->stream()`. A **weekly report** runs Monday 07:00 in `HEARTBEAT_TIMEZONE` (scheduled in `routes/console.php`) via `App\Jobs\GenerateWeeklyCoachingReport`, using Prism structured output and persisting Markdown as an `AiRecommendation` of kind `weekly`. The system prompt lives at `resources/agents/health-coach.system.md`. AI keys are optional — tools fail gracefully when `OPENAI_API_KEY` / `TAVILY_API_KEY` are missing.
+
+**Config:** `config/heartbeat.php` centralizes timezone/units, coach provider/model/`max_tool_steps`, scale BLE UUIDs + device name prefixes, and Tavily settings — all env-driven. Authorization is per-model policies in `app/Policies/` (most use the `Concerns\OwnedByUser` trait). Domain enums live in `app/Enums/`.
+
 <laravel-boost-guidelines>
 === foundation rules ===
 

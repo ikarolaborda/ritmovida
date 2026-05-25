@@ -36,12 +36,12 @@ Features:
 ## Architecture
 
 ```
-                    ┌──────────────────────────┐
+                        ┌────────────────────────┐
    Mi BCS2 scale ──BLE──▶ Web Bluetooth (Chrome) │
         │               └───────────┬────────────┘
         │ BLE                       │ raw 13-byte hex
-        ▼                            ▼
-  ┌──────────────┐           ┌───────────────────────────┐
+        ▼                           ▼
+  ┌──────────────┐           ┌─────────────────────────────┐
   │ Python bleak │──POST────▶│ POST /api/v1/scale-readings │ (Sanctum)
   │   sidecar    │  Sanctum  └──────────────┬──────────────┘
   └──────────────┘                          │
@@ -49,7 +49,7 @@ Features:
                             App\Actions\Scale\IngestScaleReading
                                             │
                      ┌──────────────────────┼───────────────────────┐
-                     ▼                       ▼                        ▼
+                     ▼                      ▼                       ▼
             MiBcs2Decoder         BodyCompositionCalculator    ScaleReading +
         (authoritative decode)   (BMI, fat%, water, BMR, …)    BodyComposition
                                                                      │
