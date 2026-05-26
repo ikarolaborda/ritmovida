@@ -7,6 +7,8 @@
 
         <title>{{ $title ?? config('app.name', 'Heartbeat') }}</title>
 
+        @include('partials.favicons')
+
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @fluxAppearance
     </head>
@@ -14,8 +16,8 @@
         <div class="flex min-h-screen items-center justify-center px-4 py-12">
             <div class="w-full max-w-md space-y-8">
                 <div class="flex flex-col items-center gap-3">
-                    <div class="flex size-12 items-center justify-center rounded-full bg-rose-500/10 text-rose-500">
-                        <flux:icon.heart class="size-7" />
+                    <div class="flex size-12 items-center justify-center rounded-full bg-rose-500/10">
+                        <x-app-logo class="size-7" />
                     </div>
                     <flux:heading size="xl">{{ config('app.name', 'Heartbeat') }}</flux:heading>
                     <flux:text class="text-center text-zinc-500">{{ __('Your daily health companion.') }}</flux:text>

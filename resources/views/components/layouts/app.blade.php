@@ -7,6 +7,8 @@
 
         <title>{{ $title ?? config('app.name', 'Heartbeat') }}</title>
 
+        @include('partials.favicons')
+
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @fluxAppearance
     </head>
@@ -15,8 +17,8 @@
             <flux:sidebar.toggle class="lg:hidden" icon="x-mark" inset="left" />
 
             <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2 px-2 py-3">
-                <flux:icon.heart class="size-7 text-rose-500" />
-                <span class="text-lg font-semibold">Heartbeat</span>
+                <x-app-logo class="size-7" />
+                <span class="text-lg font-semibold tracking-tight">Heartbeat</span>
             </a>
 
             <flux:navlist variant="outline">

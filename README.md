@@ -1,4 +1,12 @@
-# Heartbeat
+<p align="center">
+  <img src="docs/brand/logo-readme.svg" alt="heartbeat — weigh, understand, improve" width="640">
+</p>
+
+<p align="center">
+  <em>Personal health &amp; body-composition tracker that ingests Xiaomi Mi Body Composition Scale 2 readings over Bluetooth, decodes them server-side, derives metrics, and surfaces trends plus AI coaching.</em>
+</p>
+
+---
 
 ![PHP](https://img.shields.io/badge/PHP-8.5-777BB4?logo=php&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
