@@ -32,6 +32,15 @@ return [
     ],
 
     /*
+    | Prescription OCR/parsing uses its own model: it needs cheap, document-
+    | and image-capable vision (the coach model may be text-only).
+    */
+    'prescriptions' => [
+        'provider' => env('PRESCRIPTION_PARSER_PROVIDER', env('PRISM_DEFAULT_PROVIDER', 'openai')),
+        'model' => env('PRESCRIPTION_PARSER_MODEL', 'gpt-4o-mini'),
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Bluetooth — Xiaomi Mi Body Composition Scale 2
     |--------------------------------------------------------------------------

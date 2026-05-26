@@ -25,8 +25,8 @@ final class ParsePrescriptionMedications
      */
     public function execute(string $absolutePath, ?string $mime): array
     {
-        $provider = (string) config('heartbeat.coach.provider', 'openai');
-        $model = (string) config('heartbeat.coach.model', 'gpt-5-mini');
+        $provider = (string) config('heartbeat.prescriptions.provider', 'openai');
+        $model = (string) config('heartbeat.prescriptions.model', 'gpt-4o-mini');
 
         $media = $mime !== null && str_starts_with($mime, 'image/')
             ? Image::fromLocalPath($absolutePath)
