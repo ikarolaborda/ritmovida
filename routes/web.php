@@ -32,6 +32,9 @@ Route::middleware('auth')->group(function (): void {
     Volt::route('/medications', 'pages.medications.index')
         ->name('medications.index');
 
+    Volt::route('/prescriptions', 'pages.prescriptions.index')
+        ->name('prescriptions.index');
+
     Volt::route('/workouts', 'pages.workouts.index')
         ->name('workouts.index');
 

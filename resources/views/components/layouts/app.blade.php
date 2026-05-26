@@ -26,6 +26,7 @@
                 <flux:navlist.item :href="route('measurements.index')" icon="scale" wire:navigate :current="request()->routeIs('measurements.*')">{{ __('Measurements') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('meals.index')" icon="cake" wire:navigate :current="request()->routeIs('meals.*')">{{ __('Meals') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('medications.index')" icon="beaker" wire:navigate :current="request()->routeIs('medications.*')">{{ __('Medications') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('prescriptions.index')" icon="document-text" wire:navigate :current="request()->routeIs('prescriptions.*')">{{ __('Prescriptions') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('workouts.index')" icon="bolt" wire:navigate :current="request()->routeIs('workouts.*')">{{ __('Workouts') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('goals.index')" icon="flag" wire:navigate :current="request()->routeIs('goals.*')">{{ __('Goals') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('coach')" icon="sparkles" wire:navigate :current="request()->routeIs('coach')">{{ __('Coach') }}</flux:navlist.item>
