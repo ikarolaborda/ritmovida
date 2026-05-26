@@ -163,6 +163,35 @@ Alpine.data('scalePairing', (config) => ({
     device: null,
     characteristic: null,
 
+    init() {
+        // Auto-reconnect to a scale this browser was already granted access to,
+        // so the user doesn't have to click Connect every visit. Web Bluetooth
+        // forbids a silent requestDevice() (needs a user gesture), but
+        // getDevices() returns previously-permitted devices we can connect to
+        // without the chooser. If none are granted, or the scale is off/out of
+        // range, we fall back to idle and the manual button stays available.
+        if (! this.supported || typeof navigator.bluetooth.getDevices !== 'function') {
+            return;
+        }
+
+        navigator.bluetooth.getDevices()
+            .then((devices) => {
+                const known = this.pickKnownDevice(devices);
+                if (known) {
+                    this.connectDevice(known, true);
+                }
+            })
+            .catch(() => {});
+    },
+
+    pickKnownDevice(devices) {
+        const prefixes = config.name_prefixes || [];
+
+        return devices.find((d) => d.name && prefixes.some((p) => d.name.startsWith(p)))
+            ?? devices[0]
+            ?? null;
+    },
+
     async connect() {
         if (! this.supported) {
             this.status = 'error';
@@ -175,26 +204,12 @@ Alpine.data('scalePairing', (config) => ({
             const filters = (config.name_prefixes || []).map(prefix => ({ namePrefix: prefix }));
             filters.push({ services: [config.service_uuid] });
 
-            this.device = await navigator.bluetooth.requestDevice({
+            const device = await navigator.bluetooth.requestDevice({
                 filters,
                 optionalServices: [config.service_uuid],
             });
 
-            this.device.addEventListener('gattserverdisconnected', () => {
-                this.status = 'idle';
-            });
-
-            const server = await this.device.gatt.connect();
-            const service = await server.getPrimaryService(config.service_uuid);
-            this.characteristic = await service.getCharacteristic(config.weight_char_uuid);
-
-            await this.characteristic.startNotifications();
-            this.characteristic.addEventListener('characteristicvaluechanged', (event) => {
-                this.handleNotification(event.target.value);
-            });
-
-            this.status = 'connected';
-            this.errorMessage = '';
+            await this.connectDevice(device, false);
         } catch (error) {
             // The user dismissing the device chooser is not a real failure — just
             // return to idle so the Connect button is usable again.
@@ -206,6 +221,38 @@ Alpine.data('scalePairing', (config) => ({
 
             this.status = 'error';
             this.errorMessage = error.message || String(error);
+        }
+    },
+
+    async connectDevice(device, silent) {
+        try {
+            this.status = 'scanning';
+            this.device = device;
+
+            device.addEventListener('gattserverdisconnected', () => {
+                this.status = 'idle';
+            });
+
+            const server = await device.gatt.connect();
+            const service = await server.getPrimaryService(config.service_uuid);
+            this.characteristic = await service.getCharacteristic(config.weight_char_uuid);
+
+            await this.characteristic.startNotifications();
+            this.characteristic.addEventListener('characteristicvaluechanged', (event) => {
+                this.handleNotification(event.target.value);
+            });
+
+            this.status = 'connected';
+            this.errorMessage = '';
+        } catch (error) {
+            // Silent auto-reconnect failures (scale off/out of range) are expected;
+            // drop back to idle. Manual connect rethrows so connect() can report it.
+            if (silent) {
+                this.status = 'idle';
+                return;
+            }
+
+            throw error;
         }
     },
 
