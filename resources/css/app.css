@@ -11,4 +11,71 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Modern, crisp, square corners. One knob — bump --radius-app to soften.
+       Flux components read these tokens via their rounded-{sm,md,lg,xl,2xl}
+       utilities, so this squares the whole UI from a single place. rounded-full
+       (avatars, switches, spinners) uses calc(infinity*1px) and is untouched. */
+    --radius-app: 0.125rem;
+    --radius-xs: 0.0625rem;
+    --radius-sm: var(--radius-app);
+    --radius-md: var(--radius-app);
+    --radius-lg: var(--radius-app);
+    --radius-xl: 0.1875rem;
+    --radius-2xl: 0.1875rem;
+    --radius-3xl: 0.25rem;
+    --radius-4xl: 0.25rem;
+}
+
+/* Tailwind's bare `rounded`, `rounded-s`, `rounded-e` emit a static 0.25rem and
+   are not token-driven, so square them explicitly to keep the look consistent.
+   `rounded-full`/`rounded-none` are intentionally left alone. */
+@layer utilities {
+    .rounded {
+        border-radius: var(--radius-app);
+    }
+
+    .rounded-s {
+        border-start-start-radius: var(--radius-app);
+        border-end-start-radius: var(--radius-app);
+    }
+
+    .rounded-e {
+        border-start-end-radius: var(--radius-app);
+        border-end-end-radius: var(--radius-app);
+    }
+}
+
+/* Brand-tinted text selection. */
+::selection {
+    background-color: color-mix(in oklab, #f43f5e 28%, transparent);
+}
+
+/* Slim, unobtrusive scrollbars that suit the squared, modern aesthetic. */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-zinc-300) transparent;
+}
+
+.dark * {
+    scrollbar-color: var(--color-zinc-700) transparent;
+}
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: var(--color-zinc-300);
+    border: 3px solid transparent;
+    background-clip: content-box;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+    background-color: var(--color-zinc-700);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-zinc-400);
 }
