@@ -142,7 +142,7 @@ new class extends Component
                         maintainAspectRatio: false,
                         plugins: { legend: { display: false } },
                         scales: {
-                            y: { ticks: { callback: (value) => value + ' kg' } },
+                            y: { ticks: { callback: (value) => Number(value).toFixed(2) + ' kg' } },
                         },
                     },
                 });
