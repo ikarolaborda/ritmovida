@@ -42,6 +42,12 @@ final class BodyCompositionCalculator
         ?int $impedanceOhm,
         ?Profile $profile,
     ): array {
+        // A non-positive weight is a "weight removed" / step-off frame, not a
+        // real measurement; deriving metrics from it produces nonsense.
+        if ($weightGrams <= 0) {
+            return $this->nullEstimate();
+        }
+
         $weightKg = $weightGrams / 1000.0;
         $heightCm = $profile?->height_cm !== null ? (float) $profile->height_cm : null;
         $ageYears = $profile?->dob !== null ? (int) $profile->dob->diffInYears(now()) : null;
@@ -261,6 +267,27 @@ final class BodyCompositionCalculator
             $fatElevated => 'lacks_exercise',
             default => 'lean',
         };
+    }
+
+    /**
+     * @return BodyCompositionEstimate
+     */
+    private function nullEstimate(): array
+    {
+        return [
+            'bmi' => null,
+            'body_fat_pct' => null,
+            'visceral_fat' => null,
+            'water_pct' => null,
+            'protein_pct' => null,
+            'muscle_mass_g' => null,
+            'bone_mass_g' => null,
+            'bmr_kcal' => null,
+            'metabolic_age' => null,
+            'ideal_weight_g' => null,
+            'body_type' => null,
+            'body_score' => null,
+        ];
     }
 
     private function clamp(float $value, float $min, float $max): float

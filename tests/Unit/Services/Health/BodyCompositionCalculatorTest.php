@@ -110,6 +110,18 @@ final class BodyCompositionCalculatorTest extends TestCase
         $this->assertNull($result['body_score']);
     }
 
+    #[Test]
+    public function it_returns_all_null_for_a_zero_weight_reading(): void
+    {
+        $profile = $this->profile(SexEnum::Male, dob: '1990-01-01', heightCm: 180);
+
+        $result = $this->calculator->estimate(weightGrams: 0, impedanceOhm: 500, profile: $profile);
+
+        foreach ($result as $value) {
+            $this->assertNull($value);
+        }
+    }
+
     private function profile(SexEnum $sex, string $dob, int $heightCm): Profile
     {
         $profile = new Profile;
