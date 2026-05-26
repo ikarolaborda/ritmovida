@@ -38,6 +38,25 @@ final class MeasurementShowTest extends TestCase
     }
 
     #[Test]
+    public function it_nudges_when_metrics_are_not_derivable(): void
+    {
+        $user = User::factory()->create();
+        $reading = ScaleReading::factory()->for($user)->create(['weight_g' => 80_000]);
+        BodyComposition::factory()->for($user)->create([
+            'scale_reading_id' => $reading->id,
+            'bmi' => null,
+            'body_fat_pct' => null,
+            'body_score' => null,
+        ]);
+
+        $this->actingAs($user);
+
+        Volt::test('pages.measurements.show', ['reading' => $reading])
+            ->assertOk()
+            ->assertSee(route('profile.edit'));
+    }
+
+    #[Test]
     public function it_forbids_viewing_another_users_reading(): void
     {
         $owner = User::factory()->create();

@@ -137,7 +137,7 @@ new class extends Component
         </flux:card>
     @endif
 
-    @if ($composition === null)
+    @if ($composition === null || $composition->bmi === null)
         <flux:callout variant="warning" icon="user">
             <flux:callout.heading>{{ __('Complete your profile to unlock body metrics') }}</flux:callout.heading>
             <flux:callout.text>

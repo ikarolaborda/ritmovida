@@ -12,6 +12,7 @@ new class extends Component
 
         $latestReading = ScaleReading::query()
             ->where('user_id', $user->id)
+            ->where('weight_g', '>', 0)
             ->with('bodyComposition')
             ->orderByDesc('measured_at')
             ->first();
