@@ -22,6 +22,8 @@ new class extends Component
             ->get()
             ->sum(fn ($meal): int => $meal->totalCalories());
 
+        $profile = $user->profile;
+
         return [
             'user' => $user,
             'latestReading' => $latestReading,
@@ -30,6 +32,10 @@ new class extends Component
             'activeGoals' => $user->goals()
                 ->where('status', GoalStatusEnum::Active->value)
                 ->count(),
+            'profileIncomplete' => $profile === null
+                || $profile->height_cm === null
+                || $profile->dob === null
+                || $profile->sex === null,
         ];
     }
 }; ?>
@@ -39,6 +45,18 @@ new class extends Component
         <flux:heading size="xl">{{ __('Hi, :name', ['name' => $user->name]) }}</flux:heading>
         <flux:text>{{ __("Today's snapshot of your health.") }}</flux:text>
     </header>
+
+    @if ($profileIncomplete)
+        <flux:callout variant="warning" icon="user">
+            <flux:callout.heading>{{ __('Complete your profile to unlock body metrics') }}</flux:callout.heading>
+            <flux:callout.text>
+                {{ __('Body fat, muscle, water, and BMI need your height, date of birth, and sex. Without them the scale can only record weight.') }}
+            </flux:callout.text>
+            <x-slot name="actions">
+                <flux:button :href="route('profile.edit')" wire:navigate size="sm">{{ __('Complete profile') }}</flux:button>
+            </x-slot>
+        </flux:callout>
+    @endif
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <flux:card>

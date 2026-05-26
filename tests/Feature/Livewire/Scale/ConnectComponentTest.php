@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Livewire\Scale;
 
 use App\Enums\ScaleSourceEnum;
+use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
@@ -49,5 +50,24 @@ final class ConnectComponentTest extends TestCase
             ->assertSet('status', 'error');
 
         $this->assertDatabaseCount('scale_readings', 0);
+    }
+
+    #[Test]
+    public function it_nudges_when_the_profile_is_incomplete(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        Volt::test('scale.connect')->assertSee(route('profile.edit'));
+    }
+
+    #[Test]
+    public function it_hides_the_nudge_when_the_profile_is_complete(): void
+    {
+        $user = User::factory()->create();
+        Profile::factory()->for($user)->create();
+        $this->actingAs($user);
+
+        Volt::test('scale.connect')->assertDontSee(route('profile.edit'));
     }
 }

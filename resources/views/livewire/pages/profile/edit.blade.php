@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Scale\RecalculateBodyComposition;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Validation\Rule;
@@ -75,6 +76,12 @@ new class extends Component
                 'timezone' => $data['timezone'],
             ],
         );
+
+        // Body composition is derived from profile anchors (height, age, sex), so
+        // existing readings must be recomputed whenever those change — otherwise a
+        // user who weighed in before completing their profile keeps blank metrics.
+        $user->load('profile');
+        app(RecalculateBodyComposition::class)->forUser($user);
 
         session()->flash('status', __('Profile updated.'));
     }

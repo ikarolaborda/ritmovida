@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Actions\Scale;
 
 use App\Enums\ScaleSourceEnum;
-use App\Models\BodyComposition;
 use App\Models\ScaleReading;
 use App\Models\User;
 use App\Services\Bluetooth\MiBcs2Decoder;
 use App\Services\Bluetooth\MiBcs2Measurement;
-use App\Services\Health\BodyCompositionCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -23,7 +21,7 @@ final class IngestScaleReading
 {
     public function __construct(
         private readonly MiBcs2Decoder $decoder,
-        private readonly BodyCompositionCalculator $calculator,
+        private readonly RecalculateBodyComposition $recalculate,
     ) {}
 
     /**
@@ -67,7 +65,7 @@ final class IngestScaleReading
 
             $wasRecentlyCreated = $reading->wasRecentlyCreated;
 
-            $this->upsertBodyComposition($user, $reading);
+            $this->recalculate->forReading($reading, $user->profile);
 
             $fresh = $reading->fresh('bodyComposition');
             $fresh->wasRecentlyCreated = $wasRecentlyCreated;
@@ -83,17 +81,6 @@ final class IngestScaleReading
         }
 
         return $this->decoder->decode($payload['raw_hex']);
-    }
-
-    private function upsertBodyComposition(User $user, ScaleReading $reading): void
-    {
-        $profile = $user->profile;
-        $estimate = $this->calculator->estimate($reading->weight_g, $reading->impedance_ohm, $profile);
-
-        BodyComposition::query()->updateOrCreate(
-            ['scale_reading_id' => $reading->id],
-            array_merge(['user_id' => $user->id], $estimate),
-        );
     }
 
     /**

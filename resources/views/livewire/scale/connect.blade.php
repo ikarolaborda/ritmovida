@@ -59,6 +59,22 @@ new class extends Component
             ->find($this->lastReadingId);
     }
 
+    /**
+     * Body fat, water, muscle, and BMI can only be derived once the profile
+     * carries height, date of birth, and sex. Surface a nudge when they're
+     * missing so a weight-only reading isn't mistaken for a bug.
+     */
+    #[Computed]
+    public function profileNeedsCompletion(): bool
+    {
+        $profile = auth()->user()->profile;
+
+        return $profile === null
+            || $profile->height_cm === null
+            || $profile->dob === null
+            || $profile->sex === null;
+    }
+
     #[Computed]
     public function bluetoothConfig(): array
     {
@@ -98,6 +114,18 @@ new class extends Component
             {{ __('Web Bluetooth is unavailable in this browser. Use Chrome/Edge or the Python sidecar.') }}
         </flux:text>
     </div>
+
+    @if ($this->profileNeedsCompletion)
+        <flux:callout variant="warning" icon="user">
+            <flux:callout.heading>{{ __('Complete your profile to unlock body metrics') }}</flux:callout.heading>
+            <flux:callout.text>
+                {{ __('Body fat, muscle, water, and BMI need your height, date of birth, and sex. Without them the scale can only record weight.') }}
+            </flux:callout.text>
+            <x-slot name="actions">
+                <flux:button :href="route('profile.edit')" wire:navigate size="sm">{{ __('Complete profile') }}</flux:button>
+            </x-slot>
+        </flux:callout>
+    @endif
 
     @if ($this->lastReading)
         <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
@@ -185,8 +213,12 @@ Alpine.data('scalePairing', (config) => ({
         const bytes = new Uint8Array(dataView.buffer);
         const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
 
+        // Bit 5 = weight stabilized, bit 7 = weight removed (step-off frame).
+        // Only the stabilized, still-on-scale frame is a real measurement; the
+        // removed frame reports zero weight and would persist a junk reading.
         const stabilized = (bytes[1] & 0x20) !== 0;
-        if (! stabilized) {
+        const removed = (bytes[1] & 0x80) !== 0;
+        if (! stabilized || removed) {
             return;
         }
 
