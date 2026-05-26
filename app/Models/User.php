@@ -66,6 +66,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<Medication, $this>
+     */
+    public function medications(): HasMany
+    {
+        return $this->hasMany(Medication::class);
+    }
+
+    /**
      * @return HasMany<Meal, $this>
      */
     public function meals(): HasMany
