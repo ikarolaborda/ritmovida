@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ExerciseCategoryEnum;
 use Database\Factories\ExerciseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,6 +27,7 @@ class Exercise extends Model
     protected function casts(): array
     {
         return [
+            'category' => ExerciseCategoryEnum::class,
             'met' => 'decimal:2',
         ];
     }

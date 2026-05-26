@@ -29,6 +29,7 @@ final class GetWorkoutSummaryTool
                     ->get();
 
                 $totalMinutes = 0;
+                $totalCalories = 0;
                 $rpeSum = 0;
                 $rpeCount = 0;
                 $byCategory = [];
@@ -47,8 +48,10 @@ final class GetWorkoutSummaryTool
                         $rpeCount++;
                     }
 
+                    $totalCalories += (int) $workout->calories_kcal;
+
                     foreach ($workout->sets as $set) {
-                        $cat = $set->exercise?->category ?? 'other';
+                        $cat = $set->exercise?->category?->value ?? 'other';
                         $byCategory[$cat] = ($byCategory[$cat] ?? 0) + 1;
                     }
 
@@ -56,6 +59,7 @@ final class GetWorkoutSummaryTool
                         'started_at' => $workout->started_at?->toIso8601String(),
                         'duration_minutes' => $duration,
                         'rpe' => $workout->perceived_exertion,
+                        'calories_kcal' => (int) $workout->calories_kcal,
                         'set_count' => $workout->sets->count(),
                     ];
                 }
@@ -64,6 +68,7 @@ final class GetWorkoutSummaryTool
                     'window_days' => $window,
                     'workout_count' => $workouts->count(),
                     'total_active_minutes' => $totalMinutes,
+                    'total_calories_burned_kcal' => $totalCalories,
                     'average_rpe' => $rpeCount > 0 ? round($rpeSum / $rpeCount, 1) : null,
                     'sets_by_category' => $byCategory,
                     'workouts' => $list,

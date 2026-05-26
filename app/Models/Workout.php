@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'started_at',
     'ended_at',
     'perceived_exertion',
+    'calories_kcal',
+    'bodyweight_g_used',
     'notes',
 ])]
 class Workout extends Model
@@ -32,6 +34,8 @@ class Workout extends Model
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
             'perceived_exertion' => 'integer',
+            'calories_kcal' => 'integer',
+            'bodyweight_g_used' => 'integer',
         ];
     }
 
