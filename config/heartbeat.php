@@ -27,7 +27,7 @@ return [
 
     'coach' => [
         'provider' => env('PRISM_DEFAULT_PROVIDER', 'openai'),
-        'model' => env('PRISM_DEFAULT_MODEL', 'gpt-4o-mini'),
+        'model' => env('PRISM_DEFAULT_MODEL', 'gpt-5-mini'),
         'max_tool_steps' => (int) env('COACH_MAX_TOOL_STEPS', 6),
     ],
 
