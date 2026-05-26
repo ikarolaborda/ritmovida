@@ -68,14 +68,13 @@ final class HealthCoachAgent
      *
      * @return Generator<int, string>
      */
-    public function stream(CoachConversation $conversation, string $userMessage): Generator
+    /**
+     * Stream the assistant reply for a conversation whose latest user message
+     * has already been persisted (the chat component records it up-front so the
+     * UI can echo it immediately). Persists the assistant message on completion.
+     */
+    public function streamReply(CoachConversation $conversation): Generator
     {
-        CoachMessage::query()->create([
-            'coach_conversation_id' => $conversation->id,
-            'role' => 'user',
-            'content' => $userMessage,
-        ]);
-
         $buffer = '';
         $toolCalls = [];
 

@@ -55,7 +55,10 @@ final class ChatComponentTest extends TestCase
         Volt::test('coach.chat')
             ->set('draft', 'How am I doing this week?')
             ->call('send')
-            ->assertSet('draft', '');
+            ->assertSet('draft', '')
+            ->assertSet('pendingMessage', 'How am I doing this week?')
+            ->call('streamReply')
+            ->assertSet('pendingMessage', null);
 
         $conversation = CoachConversation::query()
             ->where('user_id', $user->id)

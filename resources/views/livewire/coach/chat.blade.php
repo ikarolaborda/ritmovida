@@ -13,6 +13,8 @@ new class extends Component
 
     public string $draft = '';
 
+    public ?string $pendingMessage = null;
+
     public function mount(): void
     {
         $conversation = CoachConversation::query()
@@ -35,14 +37,47 @@ new class extends Component
         ])->id;
 
         $this->draft = '';
+        $this->pendingMessage = null;
+        unset($this->conversation);
     }
 
+    /**
+     * Fast first step: persist the user message and clear the input so the UI
+     * updates instantly, then hand off to streamReply() for the slow generation.
+     */
     public function send(): void
     {
         $this->validate(['draft' => ['required', 'string', 'min:1', 'max:4000']]);
 
+        $conversation = $this->conversation();
+        abort_unless($conversation !== null && $conversation->user_id === auth()->id(), 403);
+
         $message = trim($this->draft);
+
+        CoachMessage::query()->create([
+            'coach_conversation_id' => $conversation->id,
+            'role' => 'user',
+            'content' => $message,
+        ]);
+        $conversation->touch();
+
+        $this->pendingMessage = $message;
         $this->draft = '';
+        unset($this->conversation);
+
+        $this->js('$wire.streamReply()');
+    }
+
+    /**
+     * Slow second step: stream the assistant reply for the pending message.
+     */
+    public function streamReply(): void
+    {
+        if ($this->pendingMessage === null) {
+            return;
+        }
+
+        $this->pendingMessage = null;
 
         $conversation = $this->conversation();
         abort_unless($conversation !== null && $conversation->user_id === auth()->id(), 403);
@@ -52,14 +87,10 @@ new class extends Component
         try {
             $buffer = '';
             $canStream = ! app()->runningUnitTests();
-            foreach ($agent->stream($conversation, $message) as $delta) {
+            foreach ($agent->streamReply($conversation) as $delta) {
                 $buffer .= $delta;
                 if ($canStream) {
-                    $this->stream(
-                        to: 'assistant-stream',
-                        content: $buffer,
-                        replace: true,
-                    );
+                    $this->stream(to: 'assistant-stream', content: $buffer, replace: true);
                 }
             }
         } catch (\Throwable $exception) {
@@ -75,6 +106,8 @@ new class extends Component
                 'content' => __("I couldn't reach the coach service: :error", ['error' => $exception->getMessage()]),
             ]);
         }
+
+        unset($this->conversation);
     }
 
     #[Computed]
@@ -97,7 +130,13 @@ new class extends Component
         <flux:button x-on:click="$wire.startNewConversation()" size="sm" variant="ghost" icon="plus">{{ __('New') }}</flux:button>
     </div>
 
-    <div class="flex-1 space-y-4 overflow-y-auto py-4" id="coach-transcript">
+    <div class="flex-1 space-y-4 overflow-y-auto py-4" id="coach-transcript"
+         x-data
+         x-init="
+            const toBottom = () => { $el.scrollTop = $el.scrollHeight };
+            new MutationObserver(toBottom).observe($el, { childList: true, subtree: true, characterData: true });
+            $nextTick(toBottom);
+         ">
         @forelse ($this->conversation?->messages ?? [] as $message)
             <div @class([
                 'flex gap-3',
@@ -123,6 +162,11 @@ new class extends Component
         @endforelse
 
         <div wire:stream="assistant-stream" class="text-sm whitespace-pre-wrap"></div>
+
+        <div wire:loading wire:target="streamReply" class="flex items-center gap-2 text-sm text-zinc-500">
+            <flux:icon.sparkles class="size-4 animate-pulse text-rose-500" />
+            {{ __('Coach is typing…') }}
+        </div>
     </div>
 
     <form wire:submit="send" class="border-t border-zinc-200 pt-3 dark:border-zinc-800">
@@ -134,7 +178,7 @@ new class extends Component
                 class="flex-1"
                 x-on:keydown.enter.prevent="if (! $event.shiftKey) $wire.send()"
             />
-            <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled">
+            <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled" wire:target="send">
                 {{ __('Send') }}
             </flux:button>
         </div>
