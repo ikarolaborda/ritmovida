@@ -20,10 +20,14 @@ use App\Models\Profile;
  *     body_fat_pct: float|null,
  *     visceral_fat: float|null,
  *     water_pct: float|null,
+ *     protein_pct: float|null,
  *     muscle_mass_g: int|null,
  *     bone_mass_g: int|null,
  *     bmr_kcal: int|null,
  *     metabolic_age: int|null,
+ *     ideal_weight_g: int|null,
+ *     body_type: string|null,
+ *     body_score: int|null,
  * }
  */
 final class BodyCompositionCalculator
@@ -49,18 +53,38 @@ final class BodyCompositionCalculator
         $waterPct = $this->waterPercentage($bodyFatPct, $sex);
         $muscleMassG = $this->muscleMassGrams($weightGrams, $bodyFatPct);
         $boneMassG = $this->boneMassGrams($weightGrams, $sex);
+        $proteinPct = $this->proteinPercentage($weightGrams, $bodyFatPct, $waterPct, $boneMassG);
         $visceralFat = $this->visceralFat($bmi, $ageYears, $sex);
         $metabolicAge = $this->metabolicAge($bmr, $ageYears, $sex);
+        $idealWeightG = $this->idealWeightGrams($heightCm);
+
+        $bmiValue = $bmi !== null ? round($bmi, 1) : null;
+        $bodyFatValue = $bodyFatPct !== null ? round($bodyFatPct, 2) : null;
+        $waterValue = $waterPct !== null ? round($waterPct, 2) : null;
+        $proteinValue = $proteinPct !== null ? round($proteinPct, 2) : null;
+        $visceralValue = $visceralFat !== null ? round($visceralFat, 1) : null;
+
+        $bodyScore = BodyMetricGuide::bodyScore([
+            'bmi' => $bmiValue,
+            'body_fat_pct' => $bodyFatValue,
+            'water_pct' => $waterValue,
+            'protein_pct' => $proteinValue,
+            'visceral_fat' => $visceralValue,
+        ], $sex);
 
         return [
-            'bmi' => $bmi !== null ? round($bmi, 1) : null,
-            'body_fat_pct' => $bodyFatPct !== null ? round($bodyFatPct, 2) : null,
-            'visceral_fat' => $visceralFat !== null ? round($visceralFat, 1) : null,
-            'water_pct' => $waterPct !== null ? round($waterPct, 2) : null,
+            'bmi' => $bmiValue,
+            'body_fat_pct' => $bodyFatValue,
+            'visceral_fat' => $visceralValue,
+            'water_pct' => $waterValue,
+            'protein_pct' => $proteinValue,
             'muscle_mass_g' => $muscleMassG,
             'bone_mass_g' => $boneMassG,
             'bmr_kcal' => $bmr !== null ? (int) round($bmr) : null,
             'metabolic_age' => $metabolicAge,
+            'ideal_weight_g' => $idealWeightG,
+            'body_type' => $this->bodyType($bmiValue, $bodyFatValue, $sex),
+            'body_score' => $bodyScore,
         ];
     }
 
@@ -183,6 +207,60 @@ final class BodyCompositionCalculator
         $delta = ($referenceBmr - $bmr) / 25.0;
 
         return max(15, min(90, (int) round($ageYears + $delta)));
+    }
+
+    /**
+     * Protein sits in the lean mass that is neither water nor bone mineral:
+     * protein% ≈ 100 − fat% − water% − bone%. Matches the Mi/Zepp readout.
+     */
+    private function proteinPercentage(int $weightGrams, ?float $bodyFatPct, ?float $waterPct, ?int $boneMassG): ?float
+    {
+        if ($bodyFatPct === null || $waterPct === null || $boneMassG === null || $weightGrams <= 0) {
+            return null;
+        }
+
+        $bonePct = $boneMassG / $weightGrams * 100.0;
+
+        return $this->clamp(100.0 - $bodyFatPct - $waterPct - $bonePct, 5.0, 30.0);
+    }
+
+    private function idealWeightGrams(?float $heightCm): ?int
+    {
+        if ($heightCm === null || $heightCm <= 0) {
+            return null;
+        }
+
+        $heightM = $heightCm / 100.0;
+
+        return (int) round(22.0 * $heightM * $heightM * 1000.0);
+    }
+
+    /**
+     * Body type from the BMI band × body-fat band grid, mirroring the Mi/Zepp
+     * silhouettes (e.g. "thick_set" = sturdy build with elevated fat).
+     */
+    private function bodyType(?float $bmi, ?float $bodyFatPct, ?SexEnum $sex): ?string
+    {
+        $bmiBand = BodyMetricGuide::classify('bmi', $bmi, $sex);
+        $fatBand = BodyMetricGuide::classify('body_fat_pct', $bodyFatPct, $sex);
+
+        if ($bmiBand === null || $fatBand === null) {
+            return null;
+        }
+
+        $fatElevated = $fatBand === 'increased' || $fatBand === 'high';
+
+        return match (true) {
+            $bmiBand === 'high' && $fatBand === 'high' => 'obese',
+            $bmiBand === 'high' => 'overweight',
+            $bmiBand === 'increased' && $fatElevated => 'thick_set',
+            $bmiBand === 'increased' => 'muscular',
+            $bmiBand === 'normal' && $fatElevated => 'lacks_exercise',
+            $bmiBand === 'normal' && $fatBand === 'low' => 'muscular',
+            $bmiBand === 'normal' => 'balanced',
+            $fatElevated => 'lacks_exercise',
+            default => 'lean',
+        };
     }
 
     private function clamp(float $value, float $min, float $max): float

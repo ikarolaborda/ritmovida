@@ -1,0 +1,169 @@
+<?php
+
+use App\Models\ScaleReading;
+use App\Services\Health\BodyMetricGuide;
+use Livewire\Volt\Component;
+
+new class extends Component
+{
+    public ScaleReading $reading;
+
+    public function mount(ScaleReading $reading): void
+    {
+        abort_unless($reading->user_id === auth()->id(), 403);
+
+        $this->reading = $reading->load('bodyComposition');
+    }
+
+    public function with(): array
+    {
+        $bc = $this->reading->bodyComposition;
+        $sex = auth()->user()->profile?->sex;
+
+        return [
+            'composition' => $bc,
+            'bodyType' => $bc?->body_type,
+            'gauges' => $bc !== null ? $this->buildGauges($bc, $sex) : [],
+            'stats' => $bc !== null ? $this->buildStats($bc) : [],
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function buildGauges(\App\Models\BodyComposition $bc, ?\App\Enums\SexEnum $sex): array
+    {
+        $statusLabels = $this->statusLabels();
+
+        $metrics = [
+            ['key' => 'bmi', 'label' => __('BMI'), 'unit' => '', 'value' => $bc->bmi],
+            ['key' => 'body_fat_pct', 'label' => __('Body fat'), 'unit' => '%', 'value' => $bc->body_fat_pct],
+            ['key' => 'water_pct', 'label' => __('Water'), 'unit' => '%', 'value' => $bc->water_pct],
+            ['key' => 'protein_pct', 'label' => __('Protein'), 'unit' => '%', 'value' => $bc->protein_pct],
+            ['key' => 'visceral_fat', 'label' => __('Visceral fat'), 'unit' => '', 'value' => $bc->visceral_fat],
+        ];
+
+        $gauges = [];
+
+        foreach ($metrics as $metric) {
+            $value = $metric['value'] !== null ? (float) $metric['value'] : null;
+            $status = BodyMetricGuide::classify($metric['key'], $value, $sex);
+
+            $gauges[] = [
+                'label' => $metric['label'],
+                'value' => $value,
+                'unit' => $metric['unit'],
+                'scale' => BodyMetricGuide::scale($metric['key']),
+                'bands' => BodyMetricGuide::bands($metric['key'], $sex),
+                'status' => $status,
+                'statusLabel' => $status !== null ? ($statusLabels[$status] ?? null) : null,
+            ];
+        }
+
+        return $gauges;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function buildStats(\App\Models\BodyComposition $bc): array
+    {
+        return [
+            ['label' => __('Muscle'), 'value' => $bc->muscle_mass_g !== null ? round($bc->muscle_mass_g / 1000, 2) : null, 'unit' => 'kg'],
+            ['label' => __('Bone mass'), 'value' => $bc->bone_mass_g !== null ? round($bc->bone_mass_g / 1000, 2) : null, 'unit' => 'kg'],
+            ['label' => __('Basal metabolism'), 'value' => $bc->bmr_kcal, 'unit' => 'kcal'],
+            ['label' => __('Metabolic age'), 'value' => $bc->metabolic_age, 'unit' => __('years')],
+            ['label' => __('Ideal weight'), 'value' => $bc->ideal_weight_g !== null ? round($bc->ideal_weight_g / 1000, 1) : null, 'unit' => 'kg'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function statusLabels(): array
+    {
+        return [
+            'low' => __('Low'),
+            'normal' => __('Normal'),
+            'increased' => __('Increased'),
+            'high' => __('High'),
+            'insufficient' => __('Insufficient'),
+            'great' => __('Great'),
+            'optimal' => __('Optimal'),
+        ];
+    }
+
+    public function bodyTypeLabel(?string $type): ?string
+    {
+        return match ($type) {
+            'lean' => __('Lean'),
+            'balanced' => __('Balanced'),
+            'muscular' => __('Muscular'),
+            'thick_set' => __('Thick-set'),
+            'lacks_exercise' => __('Lacks exercise'),
+            'overweight' => __('Overweight'),
+            'obese' => __('Obese'),
+            default => null,
+        };
+    }
+}; ?>
+
+<div class="space-y-6">
+    <header class="flex items-center justify-between gap-3">
+        <div>
+            <flux:button :href="route('measurements.index')" wire:navigate variant="ghost" size="sm" icon="arrow-left">
+                {{ __('Measurements') }}
+            </flux:button>
+            <flux:heading size="xl" class="mt-2">{{ $reading->measured_at->format('M j, Y H:i') }}</flux:heading>
+        </div>
+    </header>
+
+    @if ($composition?->body_score !== null)
+        <flux:card class="flex flex-wrap items-center justify-between gap-6">
+            <div>
+                <flux:subheading>{{ __('Body score') }}</flux:subheading>
+                <div class="mt-1 flex items-baseline gap-2">
+                    <span class="text-5xl font-bold tabular-nums">{{ $composition->body_score }}</span>
+                    <span class="text-sm text-zinc-500">/ 100</span>
+                </div>
+            </div>
+            <div class="text-right">
+                <flux:subheading>{{ __('Weight') }}</flux:subheading>
+                <div class="mt-1 text-3xl font-semibold tabular-nums">{{ $reading->weightInKg() }} kg</div>
+                @if ($this->bodyTypeLabel($bodyType))
+                    <flux:badge class="mt-1" color="rose">{{ $this->bodyTypeLabel($bodyType) }}</flux:badge>
+                @endif
+            </div>
+        </flux:card>
+    @endif
+
+    @if ($composition === null)
+        <flux:callout variant="warning" icon="user">
+            <flux:callout.heading>{{ __('Complete your profile to unlock body metrics') }}</flux:callout.heading>
+            <flux:callout.text>
+                {{ __('Body fat, muscle, water, and BMI need your height, date of birth, and sex. Without them the scale can only record weight.') }}
+            </flux:callout.text>
+            <x-slot name="actions">
+                <flux:button :href="route('profile.edit')" wire:navigate size="sm">{{ __('Complete profile') }}</flux:button>
+            </x-slot>
+        </flux:callout>
+    @else
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            @foreach ($gauges as $gauge)
+                <x-metric-gauge
+                    :label="$gauge['label']"
+                    :value="$gauge['value']"
+                    :unit="$gauge['unit']"
+                    :scale="$gauge['scale']"
+                    :bands="$gauge['bands']"
+                    :status="$gauge['status']"
+                    :status-label="$gauge['statusLabel']"
+                />
+            @endforeach
+
+            @foreach ($stats as $stat)
+                <x-metric-stat :label="$stat['label']" :value="$stat['value']" :unit="$stat['unit']" />
+            @endforeach
+        </div>
+    @endif
+</div>

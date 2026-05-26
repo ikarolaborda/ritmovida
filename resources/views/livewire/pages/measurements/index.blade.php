@@ -64,6 +64,7 @@ new class extends Component
                     <flux:table.column>{{ __('Water') }}</flux:table.column>
                     <flux:table.column>{{ __('BMI') }}</flux:table.column>
                     <flux:table.column>{{ __('Impedance') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
                 </flux:table.columns>
                 <flux:table.rows>
                     @foreach ($readings as $reading)
@@ -74,6 +75,9 @@ new class extends Component
                             <flux:table.cell>{{ $reading->bodyComposition?->water_pct ? $reading->bodyComposition->water_pct . ' %' : '—' }}</flux:table.cell>
                             <flux:table.cell>{{ $reading->bodyComposition?->bmi ?? '—' }}</flux:table.cell>
                             <flux:table.cell>{{ $reading->impedance_ohm ? $reading->impedance_ohm . ' Ω' : '—' }}</flux:table.cell>
+                            <flux:table.cell>
+                                <flux:button :href="route('measurements.show', $reading)" wire:navigate variant="ghost" size="sm" icon="chevron-right">{{ __('Details') }}</flux:button>
+                            </flux:table.cell>
                         </flux:table.row>
                     @endforeach
                 </flux:table.rows>

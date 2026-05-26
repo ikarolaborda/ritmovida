@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Auth\LogoutController;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
@@ -23,6 +22,9 @@ Route::middleware('auth')->group(function (): void {
 
     Volt::route('/measurements', 'pages.measurements.index')
         ->name('measurements.index');
+
+    Volt::route('/measurements/{reading}', 'pages.measurements.show')
+        ->name('measurements.show');
 
     Volt::route('/meals', 'pages.meals.index')
         ->name('meals.index');

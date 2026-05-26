@@ -16,11 +16,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'body_fat_pct',
     'visceral_fat',
     'water_pct',
+    'protein_pct',
     'muscle_mass_g',
     'bone_mass_g',
     'bmr_kcal',
     'metabolic_age',
     'bmi',
+    'ideal_weight_g',
+    'body_type',
+    'body_score',
 ])]
 class BodyComposition extends Model
 {
@@ -36,11 +40,14 @@ class BodyComposition extends Model
             'body_fat_pct' => 'decimal:2',
             'visceral_fat' => 'decimal:1',
             'water_pct' => 'decimal:2',
+            'protein_pct' => 'decimal:2',
             'muscle_mass_g' => 'integer',
             'bone_mass_g' => 'integer',
             'bmr_kcal' => 'integer',
             'metabolic_age' => 'integer',
             'bmi' => 'decimal:1',
+            'ideal_weight_g' => 'integer',
+            'body_score' => 'integer',
         ];
     }
 

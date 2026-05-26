@@ -24,10 +24,26 @@ new class extends Component
 
         $profile = $user->profile;
 
+        $weightSeries = ScaleReading::query()
+            ->where('user_id', $user->id)
+            ->where('weight_g', '>', 0)
+            ->orderByDesc('measured_at')
+            ->limit(30)
+            ->get(['measured_at', 'weight_g'])
+            ->reverse()
+            ->map(fn (ScaleReading $reading): array => [
+                't' => $reading->measured_at->format('M j'),
+                'kg' => round($reading->weight_g / 1000, 2),
+            ])
+            ->values()
+            ->all();
+
         return [
             'user' => $user,
             'latestReading' => $latestReading,
             'bodyFat' => $latestReading?->bodyComposition?->body_fat_pct,
+            'bodyScore' => $latestReading?->bodyComposition?->body_score,
+            'weightSeries' => $weightSeries,
             'todaysKcal' => $todaysKcal,
             'activeGoals' => $user->goals()
                 ->where('status', GoalStatusEnum::Active->value)
@@ -60,6 +76,12 @@ new class extends Component
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <flux:card>
+            <flux:subheading>{{ __('Body score') }}</flux:subheading>
+            <flux:heading size="lg" class="mt-1">{{ $bodyScore !== null ? $bodyScore . ' / 100' : '—' }}</flux:heading>
+            <flux:text class="mt-1 text-sm text-zinc-500">{{ $bodyScore !== null ? __('From your latest reading') : __('Pair the scale to start') }}</flux:text>
+        </flux:card>
+
+        <flux:card>
             <flux:subheading>{{ __('Weight') }}</flux:subheading>
             <flux:heading size="lg" class="mt-1">{{ $latestReading ? $latestReading->weightInKg() . ' kg' : '— kg' }}</flux:heading>
             <flux:text class="mt-1 text-sm text-zinc-500">
@@ -85,6 +107,48 @@ new class extends Component
             <flux:text class="mt-1 text-sm text-zinc-500">{{ $activeGoals > 0 ? __('In progress') : __('Define one in Goals') }}</flux:text>
         </flux:card>
     </div>
+
+    @if (count($weightSeries) >= 2)
+        <flux:card>
+            <flux:heading>{{ __('Weight trend') }}</flux:heading>
+            <div class="mt-4 h-64">
+                <canvas id="weight-trend" wire:ignore></canvas>
+            </div>
+        </flux:card>
+
+        @script
+        <script>
+            const canvas = document.getElementById('weight-trend');
+            const series = @js($weightSeries);
+
+            if (canvas && window.Chart && series.length) {
+                new window.Chart(canvas, {
+                    type: 'line',
+                    data: {
+                        labels: series.map(point => point.t),
+                        datasets: [{
+                            data: series.map(point => point.kg),
+                            borderColor: '#f43f5e',
+                            backgroundColor: 'rgba(244, 63, 94, 0.12)',
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 3,
+                            borderWidth: 2,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: { ticks: { callback: (value) => value + ' kg' } },
+                        },
+                    },
+                });
+            }
+        </script>
+        @endscript
+    @endif
 
     <flux:card>
         <flux:heading>{{ __('Get started') }}</flux:heading>

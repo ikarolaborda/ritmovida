@@ -81,6 +81,35 @@ final class BodyCompositionCalculatorTest extends TestCase
         $this->assertLessThanOrEqual(70.0, $result['body_fat_pct']);
     }
 
+    #[Test]
+    public function it_derives_protein_ideal_weight_body_type_and_score_with_a_profile(): void
+    {
+        Carbon::setTestNow('2026-05-24');
+        $profile = $this->profile(SexEnum::Male, dob: '1990-01-01', heightCm: 180);
+
+        $result = $this->calculator->estimate(weightGrams: 80_000, impedanceOhm: 500, profile: $profile);
+
+        $this->assertNotNull($result['protein_pct']);
+        $this->assertGreaterThan(5.0, $result['protein_pct']);
+        // Ideal weight at BMI 22 for 1.80 m = 22 * 3.24 = 71.28 kg.
+        $this->assertSame(71_280, $result['ideal_weight_g']);
+        $this->assertNotNull($result['body_type']);
+        $this->assertIsInt($result['body_score']);
+        $this->assertGreaterThanOrEqual(0, $result['body_score']);
+        $this->assertLessThanOrEqual(100, $result['body_score']);
+    }
+
+    #[Test]
+    public function it_leaves_derived_metrics_null_without_a_profile(): void
+    {
+        $result = $this->calculator->estimate(weightGrams: 80_000, impedanceOhm: 500, profile: null);
+
+        $this->assertNull($result['protein_pct']);
+        $this->assertNull($result['ideal_weight_g']);
+        $this->assertNull($result['body_type']);
+        $this->assertNull($result['body_score']);
+    }
+
     private function profile(SexEnum $sex, string $dob, int $heightCm): Profile
     {
         $profile = new Profile;
