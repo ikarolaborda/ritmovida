@@ -8,10 +8,10 @@ use App\Actions\Scale\IngestScaleReading;
 use App\Enums\ScaleSourceEnum;
 use App\Http\Requests\Api\V1\StoreScaleReadingRequest;
 use App\Http\Resources\Api\V1\ScaleReadingResource;
+use App\Models\ScaleReading;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-
 
 final class ScaleReadingController
 {
@@ -29,6 +29,14 @@ final class ScaleReadingController
         return ScaleReadingResource::collection($readings);
     }
 
+    public function show(Request $request, ScaleReading $scaleReading): ScaleReadingResource
+    {
+        // 404 (not 403) for a reading the user doesn't own, so ownership isn't leaked.
+        abort_unless($scaleReading->user_id === $request->user()->id, JsonResponse::HTTP_NOT_FOUND);
+
+        return ScaleReadingResource::make($scaleReading->load('bodyComposition'));
+    }
+
     public function store(StoreScaleReadingRequest $request): JsonResponse
     {
         $source = ScaleSourceEnum::tryFrom((string) $request->input('source', ScaleSourceEnum::Sidecar->value))
@@ -41,7 +49,7 @@ final class ScaleReadingController
         );
 
         $status = $reading->wasRecentlyCreated ?
-            JsonResponse::HTTP_CREATED : 
+            JsonResponse::HTTP_CREATED :
             JsonResponse::HTTP_OK;
 
         return ScaleReadingResource::make($reading->load('bodyComposition'))
