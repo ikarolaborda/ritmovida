@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
+use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -22,8 +24,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('logout', LogoutController::class)->name('logout');
         });
 
+        Route::get('profile', ShowProfileController::class)->name('profile.show');
+        Route::put('profile', UpdateProfileController::class)->name('profile.update');
+
         Route::apiResource('scale-readings', ScaleReadingController::class)
-            ->only(['index', 'store']);
+            ->only(['index', 'store', 'show']);
     });
 });
 
