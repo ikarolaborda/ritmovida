@@ -17,14 +17,26 @@ final class MealController
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $meals = $request->user()
+        $request->validate(['since' => ['nullable', 'date']]);
+
+        $query = $request->user()
             ->meals()
             ->with('items.food')
-            ->orderByDesc('logged_at')
-            ->limit((int) $request->integer('limit', 30))
-            ->get();
+            ->limit((int) $request->integer('limit', 30));
 
-        return MealResource::collection($meals);
+        $since = $request->date('since');
+
+        if ($since !== null) {
+            // Delta sync: only rows changed after the client's high-water mark, oldest
+            // first with a deterministic id tiebreak so same-timestamp rows aren't skipped.
+            $query->where('updated_at', '>', $since)
+                ->orderBy('updated_at')
+                ->orderBy('id');
+        } else {
+            $query->orderByDesc('logged_at');
+        }
+
+        return MealResource::collection($query->get());
     }
 
     public function store(StoreMealRequest $request): JsonResponse
@@ -35,10 +47,15 @@ final class MealController
             loggedAt: $request->validated(StoreMealRequest::LOGGED_AT),
             notes: $request->validated(StoreMealRequest::NOTES),
             items: $request->validated(StoreMealRequest::ITEMS),
+            clientGeneratedUuid: $request->validated(StoreMealRequest::CLIENT_GENERATED_UUID),
         );
+
+        $status = $meal->wasRecentlyCreated
+            ? JsonResponse::HTTP_CREATED
+            : JsonResponse::HTTP_OK;
 
         return MealResource::make($meal->load('items.food'))
             ->response()
-            ->setStatusCode(JsonResponse::HTTP_CREATED);
+            ->setStatusCode($status);
     }
 }

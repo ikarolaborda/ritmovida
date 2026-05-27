@@ -21,6 +21,8 @@ class MealResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'client_generated_uuid' => $this->client_generated_uuid,
+            'updated_at' => $this->updated_at?->toIso8601String(),
             'type' => $this->type?->value,
             'logged_at' => $this->logged_at?->toIso8601String(),
             'notes' => $this->notes,

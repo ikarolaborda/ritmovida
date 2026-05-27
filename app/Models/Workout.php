@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'user_id',
+    'client_generated_uuid',
     'started_at',
     'ended_at',
     'perceived_exertion',

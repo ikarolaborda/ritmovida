@@ -125,4 +125,24 @@ final class ScaleReadingControllerTest extends TestCase
             ->assertOk()
             ->assertJsonCount(2, 'data');
     }
+
+    #[Test]
+    public function index_returns_only_readings_changed_after_the_since_cursor(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $readings = ScaleReading::factory()->count(2)->create(['user_id' => $user->id]);
+
+        ScaleReading::query()->whereKey($readings[0]->id)->update(['updated_at' => now()->subDays(2)]);
+        ScaleReading::query()->whereKey($readings[1]->id)->update(['updated_at' => now()->subMinutes(5)]);
+
+        $cursor = now()->subDay()->toIso8601String();
+
+        $this->getJson('/api/v1/scale-readings?since='.urlencode($cursor))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $readings[1]->id)
+            ->assertJsonPath('data.0.updated_at', fn (?string $value): bool => $value !== null);
+    }
 }

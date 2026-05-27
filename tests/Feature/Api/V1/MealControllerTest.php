@@ -9,6 +9,7 @@ use App\Models\Meal;
 use App\Models\MealItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -84,5 +85,54 @@ final class MealControllerTest extends TestCase
         $this->postJson('/api/v1/meals', ['type' => 'dinner', 'items' => []])
             ->assertUnprocessable()
             ->assertJsonValidationErrorFor('items');
+    }
+
+    #[Test]
+    public function it_replays_a_meal_with_the_same_client_uuid_without_duplicating(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $uuid = (string) Str::uuid();
+
+        $payload = [
+            'client_generated_uuid' => $uuid,
+            'type' => 'lunch',
+            'items' => [['name' => 'Rice', 'grams' => 100, 'kcal_per_100g' => 130]],
+        ];
+
+        $created = $this->postJson('/api/v1/meals', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.client_generated_uuid', $uuid);
+
+        $id = $created->json('data.id');
+
+        $this->postJson('/api/v1/meals', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.id', $id)
+            ->assertJsonPath('data.client_generated_uuid', $uuid);
+
+        $this->assertSame(1, Meal::query()->where('client_generated_uuid', $uuid)->count());
+    }
+
+    #[Test]
+    public function it_returns_only_meals_changed_after_the_since_cursor(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $stale = Meal::factory()->for($user)->create();
+        $fresh = Meal::factory()->for($user)->create();
+
+        Meal::query()->whereKey($stale->id)->update(['updated_at' => now()->subDays(2)]);
+        Meal::query()->whereKey($fresh->id)->update(['updated_at' => now()->subMinutes(5)]);
+
+        $cursor = now()->subDay()->toIso8601String();
+
+        $this->getJson('/api/v1/meals?since='.urlencode($cursor))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $fresh->id)
+            ->assertJsonPath('data.0.updated_at', fn (?string $value): bool => $value !== null);
     }
 }

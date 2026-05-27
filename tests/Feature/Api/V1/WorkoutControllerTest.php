@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Workout;
 use App\Models\WorkoutSet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -101,5 +102,66 @@ final class WorkoutControllerTest extends TestCase
         $this->postJson('/api/v1/workouts', ['sets' => []])
             ->assertUnprocessable()
             ->assertJsonValidationErrorFor('sets');
+    }
+
+    #[Test]
+    public function it_replays_a_workout_with_the_same_client_uuid_without_duplicating(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $exercise = Exercise::factory()->create();
+        $uuid = (string) Str::uuid();
+
+        $payload = [
+            'client_generated_uuid' => $uuid,
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 20]],
+        ];
+
+        $created = $this->postJson('/api/v1/workouts', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.client_generated_uuid', $uuid);
+
+        $id = $created->json('data.id');
+
+        // A replay (offline queue retry) returns the same row with 200, not a duplicate 201.
+        $this->postJson('/api/v1/workouts', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.id', $id)
+            ->assertJsonPath('data.client_generated_uuid', $uuid);
+
+        $this->assertSame(1, Workout::query()->where('client_generated_uuid', $uuid)->count());
+    }
+
+    #[Test]
+    public function it_returns_only_workouts_changed_after_the_since_cursor(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $stale = Workout::factory()->for($user)->create();
+        $fresh = Workout::factory()->for($user)->create();
+
+        Workout::query()->whereKey($stale->id)->update(['updated_at' => now()->subDays(2)]);
+        Workout::query()->whereKey($fresh->id)->update(['updated_at' => now()->subMinutes(5)]);
+
+        $cursor = now()->subDay()->toIso8601String();
+
+        $this->getJson('/api/v1/workouts?since='.urlencode($cursor))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $fresh->id)
+            ->assertJsonPath('data.0.updated_at', fn (?string $value): bool => $value !== null);
+    }
+
+    #[Test]
+    public function it_rejects_an_invalid_since_cursor(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/v1/workouts?since=not-a-date')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('since');
     }
 }

@@ -21,6 +21,8 @@ class WorkoutResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'client_generated_uuid' => $this->client_generated_uuid,
+            'updated_at' => $this->updated_at?->toIso8601String(),
             'started_at' => $this->started_at?->toIso8601String(),
             'ended_at' => $this->ended_at?->toIso8601String(),
             'perceived_exertion' => $this->perceived_exertion,

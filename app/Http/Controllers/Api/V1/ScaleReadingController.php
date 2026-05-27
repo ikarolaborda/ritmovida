@@ -19,14 +19,26 @@ final class ScaleReadingController
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $readings = $request->user()
+        $request->validate(['since' => ['nullable', 'date']]);
+
+        $query = $request->user()
             ->scaleReadings()
             ->with('bodyComposition')
-            ->orderByDesc('measured_at')
-            ->limit((int) $request->integer('limit', 30))
-            ->get();
+            ->limit((int) $request->integer('limit', 30));
 
-        return ScaleReadingResource::collection($readings);
+        $since = $request->date('since');
+
+        if ($since !== null) {
+            // Delta sync: only rows changed after the client's high-water mark, oldest
+            // first with a deterministic id tiebreak so same-timestamp rows aren't skipped.
+            $query->where('updated_at', '>', $since)
+                ->orderBy('updated_at')
+                ->orderBy('id');
+        } else {
+            $query->orderByDesc('measured_at');
+        }
+
+        return ScaleReadingResource::collection($query->get());
     }
 
     public function show(Request $request, ScaleReading $scaleReading): ScaleReadingResource

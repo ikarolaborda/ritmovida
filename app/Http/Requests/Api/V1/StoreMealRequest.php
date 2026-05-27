@@ -18,6 +18,8 @@ class StoreMealRequest extends FormRequest
 
     public const string ITEMS = 'items';
 
+    public const string CLIENT_GENERATED_UUID = 'client_generated_uuid';
+
     public function authorize(): bool
     {
         return $this->user() !== null;
@@ -29,6 +31,7 @@ class StoreMealRequest extends FormRequest
     public function rules(): array
     {
         return [
+            self::CLIENT_GENERATED_UUID => ['nullable', 'uuid'],
             self::TYPE => ['required', Rule::enum(MealTypeEnum::class)],
             self::LOGGED_AT => ['nullable', 'date'],
             self::NOTES => ['nullable', 'string', 'max:1000'],

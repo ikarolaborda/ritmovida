@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'user_id',
+    'client_generated_uuid',
     'type',
     'logged_at',
     'notes',

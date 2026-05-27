@@ -16,6 +16,8 @@ class StoreWorkoutRequest extends FormRequest
 
     public const string SETS = 'sets';
 
+    public const string CLIENT_GENERATED_UUID = 'client_generated_uuid';
+
     public function authorize(): bool
     {
         return $this->user() !== null;
@@ -27,6 +29,7 @@ class StoreWorkoutRequest extends FormRequest
     public function rules(): array
     {
         return [
+            self::CLIENT_GENERATED_UUID => ['nullable', 'uuid'],
             self::STARTED_AT => ['nullable', 'date'],
             self::PERCEIVED_EXERTION => ['nullable', 'integer', 'between:1,10'],
             self::NOTES => ['nullable', 'string', 'max:1000'],

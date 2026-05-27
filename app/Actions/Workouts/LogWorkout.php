@@ -10,6 +10,7 @@ use App\Models\Workout;
 use App\Models\WorkoutSet;
 use App\Services\Health\WorkoutCalorieCalculator;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,59 +32,92 @@ final class LogWorkout
         ?int $perceivedExertion,
         ?string $notes,
         array $sets,
+        ?string $clientGeneratedUuid = null,
     ): Workout {
-        return DB::transaction(function () use ($user, $startedAt, $perceivedExertion, $notes, $sets): Workout {
-            $start = $startedAt !== null ? CarbonImmutable::parse($startedAt) : CarbonImmutable::now();
+        if ($clientGeneratedUuid !== null) {
+            $existing = $this->findByClientUuid($user, $clientGeneratedUuid);
 
-            $totalSeconds = 0;
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
 
-            $workout = Workout::query()->create([
-                'user_id' => $user->id,
-                'started_at' => $start,
-                'perceived_exertion' => $perceivedExertion,
-                'notes' => $notes,
-            ]);
+        try {
+            return DB::transaction(function () use ($user, $startedAt, $perceivedExertion, $notes, $sets, $clientGeneratedUuid): Workout {
+                $start = $startedAt !== null ? CarbonImmutable::parse($startedAt) : CarbonImmutable::now();
 
-            foreach ($sets as $set) {
-                $exerciseId = (int) ($set['exercise_id'] ?? 0);
+                $totalSeconds = 0;
 
-                if ($exerciseId <= 0 || Exercise::query()->whereKey($exerciseId)->doesntExist()) {
-                    continue;
+                $workout = Workout::query()->create([
+                    'user_id' => $user->id,
+                    'client_generated_uuid' => $clientGeneratedUuid,
+                    'started_at' => $start,
+                    'perceived_exertion' => $perceivedExertion,
+                    'notes' => $notes,
+                ]);
+
+                foreach ($sets as $set) {
+                    $exerciseId = (int) ($set['exercise_id'] ?? 0);
+
+                    if ($exerciseId <= 0 || Exercise::query()->whereKey($exerciseId)->doesntExist()) {
+                        continue;
+                    }
+
+                    $durationS = (int) round(((float) ($set['minutes'] ?? 0)) * 60);
+                    $totalSeconds += $durationS;
+
+                    WorkoutSet::query()->create([
+                        'workout_id' => $workout->id,
+                        'exercise_id' => $exerciseId,
+                        'reps' => ($set['reps'] ?? null) !== null && $set['reps'] !== '' ? (int) $set['reps'] : null,
+                        'weight_g' => ($set['weight_kg'] ?? null) !== null && $set['weight_kg'] !== '' ? (int) round(((float) $set['weight_kg']) * 1000) : null,
+                        'duration_s' => $durationS > 0 ? $durationS : null,
+                    ]);
                 }
 
-                $durationS = (int) round(((float) ($set['minutes'] ?? 0)) * 60);
-                $totalSeconds += $durationS;
+                $bodyweightG = $this->calculator->bodyweightGramsFor($user, $start);
+                $effectiveG = $bodyweightG ?? $this->calculator->fallbackBodyweightGrams();
 
-                WorkoutSet::query()->create([
-                    'workout_id' => $workout->id,
-                    'exercise_id' => $exerciseId,
-                    'reps' => ($set['reps'] ?? null) !== null && $set['reps'] !== '' ? (int) $set['reps'] : null,
-                    'weight_g' => ($set['weight_kg'] ?? null) !== null && $set['weight_kg'] !== '' ? (int) round(((float) $set['weight_kg']) * 1000) : null,
-                    'duration_s' => $durationS > 0 ? $durationS : null,
-                ]);
+                $persistedSets = $workout->sets()
+                    ->with('exercise')
+                    ->get()
+                    ->map(static fn (WorkoutSet $s): array => [
+                        'met' => (float) ($s->exercise?->met ?? 0),
+                        'duration_s' => (int) ($s->duration_s ?? 0),
+                    ])
+                    ->all();
+
+                if ($workout->started_at && $totalSeconds > 0) {
+                    $workout->ended_at = $workout->started_at->copy()->addSeconds($totalSeconds);
+                }
+
+                $workout->calories_kcal = $this->calculator->totalKcal($persistedSets, $effectiveG);
+                $workout->bodyweight_g_used = $bodyweightG;
+                $workout->save();
+
+                return $workout->load('sets.exercise');
+            });
+        } catch (QueryException $exception) {
+            // A concurrent replay of the same client_generated_uuid lost the race to the
+            // unique index; return the row the winner persisted (idempotent), else rethrow.
+            if ($clientGeneratedUuid !== null) {
+                $existing = $this->findByClientUuid($user, $clientGeneratedUuid);
+
+                if ($existing !== null) {
+                    return $existing;
+                }
             }
 
-            $bodyweightG = $this->calculator->bodyweightGramsFor($user, $start);
-            $effectiveG = $bodyweightG ?? $this->calculator->fallbackBodyweightGrams();
+            throw $exception;
+        }
+    }
 
-            $persistedSets = $workout->sets()
-                ->with('exercise')
-                ->get()
-                ->map(static fn (WorkoutSet $s): array => [
-                    'met' => (float) ($s->exercise?->met ?? 0),
-                    'duration_s' => (int) ($s->duration_s ?? 0),
-                ])
-                ->all();
-
-            if ($workout->started_at && $totalSeconds > 0) {
-                $workout->ended_at = $workout->started_at->copy()->addSeconds($totalSeconds);
-            }
-
-            $workout->calories_kcal = $this->calculator->totalKcal($persistedSets, $effectiveG);
-            $workout->bodyweight_g_used = $bodyweightG;
-            $workout->save();
-
-            return $workout->load('sets.exercise');
-        });
+    private function findByClientUuid(User $user, string $clientGeneratedUuid): ?Workout
+    {
+        return Workout::query()
+            ->where('user_id', $user->id)
+            ->where('client_generated_uuid', $clientGeneratedUuid)
+            ->with('sets.exercise')
+            ->first();
     }
 }

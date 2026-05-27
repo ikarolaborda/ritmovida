@@ -17,14 +17,26 @@ final class WorkoutController
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $workouts = $request->user()
+        $request->validate(['since' => ['nullable', 'date']]);
+
+        $query = $request->user()
             ->workouts()
             ->with('sets.exercise')
-            ->orderByDesc('started_at')
-            ->limit((int) $request->integer('limit', 30))
-            ->get();
+            ->limit((int) $request->integer('limit', 30));
 
-        return WorkoutResource::collection($workouts);
+        $since = $request->date('since');
+
+        if ($since !== null) {
+            // Delta sync: only rows changed after the client's high-water mark, oldest
+            // first with a deterministic id tiebreak so same-timestamp rows aren't skipped.
+            $query->where('updated_at', '>', $since)
+                ->orderBy('updated_at')
+                ->orderBy('id');
+        } else {
+            $query->orderByDesc('started_at');
+        }
+
+        return WorkoutResource::collection($query->get());
     }
 
     public function store(StoreWorkoutRequest $request): JsonResponse
@@ -35,10 +47,15 @@ final class WorkoutController
             perceivedExertion: $request->validated(StoreWorkoutRequest::PERCEIVED_EXERTION),
             notes: $request->validated(StoreWorkoutRequest::NOTES),
             sets: $request->validated(StoreWorkoutRequest::SETS),
+            clientGeneratedUuid: $request->validated(StoreWorkoutRequest::CLIENT_GENERATED_UUID),
         );
+
+        $status = $workout->wasRecentlyCreated
+            ? JsonResponse::HTTP_CREATED
+            : JsonResponse::HTTP_OK;
 
         return WorkoutResource::make($workout->load('sets.exercise'))
             ->response()
-            ->setStatusCode(JsonResponse::HTTP_CREATED);
+            ->setStatusCode($status);
     }
 }
