@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api\V1;
 
+use App\Actions\Scale\RecalculateBodyComposition;
+use App\Models\Profile;
 use App\Models\ScaleReading;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,5 +48,30 @@ final class ScaleReadingShowTest extends TestCase
         $reading = ScaleReading::factory()->for($other)->create();
 
         $this->getJson('/api/v1/scale-readings/'.$reading->id)->assertNotFound();
+    }
+
+    #[Test]
+    public function it_serializes_body_composition_decimals_as_numbers(): void
+    {
+        $user = User::factory()->create();
+        Profile::factory()->for($user)->create([
+            'sex' => 'male',
+            'dob' => '1990-01-01',
+            'height_cm' => 180,
+        ]);
+        Sanctum::actingAs($user);
+
+        $reading = ScaleReading::factory()->for($user)->create([
+            'weight_g' => 95_000,
+            'impedance_ohm' => 520,
+        ]);
+        app(RecalculateBodyComposition::class)->forReading($reading->fresh(), $user->profile);
+
+        $bmi = $this->getJson('/api/v1/scale-readings/'.$reading->id)
+            ->assertOk()
+            ->json('data.body_composition.bmi');
+
+        $this->assertNotNull($bmi);
+        $this->assertIsFloat($bmi);
     }
 }

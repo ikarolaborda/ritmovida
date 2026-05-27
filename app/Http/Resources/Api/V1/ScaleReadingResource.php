@@ -28,16 +28,22 @@ class ScaleReadingResource extends JsonResource
             'source' => $this->source?->value,
             'device_address' => $this->device_address,
             'body_composition' => $this->whenLoaded('bodyComposition', fn () => [
-                'bmi' => $this->bodyComposition?->bmi,
-                'body_fat_pct' => $this->bodyComposition?->body_fat_pct,
-                'water_pct' => $this->bodyComposition?->water_pct,
+                // Decimal casts serialize as strings; emit JSON numbers so API clients decode floats.
+                'bmi' => $this->asFloat($this->bodyComposition?->bmi),
+                'body_fat_pct' => $this->asFloat($this->bodyComposition?->body_fat_pct),
+                'water_pct' => $this->asFloat($this->bodyComposition?->water_pct),
                 'muscle_mass_g' => $this->bodyComposition?->muscle_mass_g,
                 'bone_mass_g' => $this->bodyComposition?->bone_mass_g,
                 'bmr_kcal' => $this->bodyComposition?->bmr_kcal,
                 'metabolic_age' => $this->bodyComposition?->metabolic_age,
-                'visceral_fat' => $this->bodyComposition?->visceral_fat,
+                'visceral_fat' => $this->asFloat($this->bodyComposition?->visceral_fat),
             ]),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
+    }
+
+    private function asFloat(int|float|string|null $value): ?float
+    {
+        return $value === null ? null : (float) $value;
     }
 }
