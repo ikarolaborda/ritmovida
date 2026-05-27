@@ -134,7 +134,13 @@ new class extends Component
     }
 }; ?>
 
-<flux:card class="flex h-[70vh] flex-col">
+<div class="space-y-6">
+    <header>
+        <flux:heading size="xl">{{ __('Health Coach') }}</flux:heading>
+        <flux:text>{{ __('Ask anything about your trends, diet, or training.') }}</flux:text>
+    </header>
+
+    <flux:card class="flex h-[70vh] flex-col">
     <div class="flex items-center justify-between border-b border-zinc-200 pb-3 dark:border-zinc-800">
         <flux:heading size="sm">{{ __('Conversation') }}</flux:heading>
         <flux:button x-on:click="$wire.startNewConversation()" size="sm" variant="ghost" icon="plus">{{ __('New') }}</flux:button>
@@ -194,4 +200,5 @@ new class extends Component
             <flux:text class="mt-1 text-xs text-rose-500">{{ $message }}</flux:text>
         @enderror
     </form>
-</flux:card>
+    </flux:card>
+</div>
