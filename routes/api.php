@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
 use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
+use App\Http\Controllers\Api\V1\WorkoutController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +33,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->only(['index', 'store', 'show']);
 
         Route::apiResource('meals', MealController::class)
+            ->only(['index', 'store']);
+
+        Route::apiResource('workouts', WorkoutController::class)
             ->only(['index', 'store']);
     });
 });
