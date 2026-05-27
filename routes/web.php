@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Auth\LogoutController;
+use App\Http\Controllers\Coach\StreamCoachReplyController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
@@ -46,6 +47,9 @@ Route::middleware('auth')->group(function (): void {
 
     Volt::route('/coach', 'coach.chat')
         ->name('coach');
+
+    Route::post('/coach/conversations/{conversation}/reply-stream', StreamCoachReplyController::class)
+        ->name('coach.reply_stream');
 
     Volt::route('/profile', 'pages.profile.edit')
         ->name('profile.edit');
