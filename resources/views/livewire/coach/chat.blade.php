@@ -49,6 +49,12 @@ new class extends Component
     {
         $this->validate(['draft' => ['required', 'string', 'min:1', 'max:4000']]);
 
+        // A reply is already being generated — don't enqueue an overlapping
+        // one (guards against Enter + form-submit double fire).
+        if ($this->pendingMessage !== null) {
+            return;
+        }
+
         $conversation = $this->conversation();
         abort_unless($conversation !== null && $conversation->user_id === auth()->id(), 403);
 
@@ -69,7 +75,14 @@ new class extends Component
     }
 
     /**
-     * Slow second step: stream the assistant reply for the pending message.
+     * Slow second step: generate the assistant reply for the pending message.
+     *
+     * We deliberately do NOT use Livewire's `$this->stream()` here. Mid-request
+     * output flushing conflicts with nginx + php-fpm finalizing the response
+     * ("Cannot modify header information — headers already sent"), which
+     * truncated the JSON payload and made the chat erratic. Instead the agent
+     * generates fully and persists the assistant message, which renders on the
+     * normal response; a "Coach is typing…" indicator covers the wait.
      */
     public function streamReply(): void
     {
@@ -85,13 +98,10 @@ new class extends Component
         $agent = new HealthCoachAgent(auth()->user());
 
         try {
-            $buffer = '';
-            $canStream = ! app()->runningUnitTests();
-            foreach ($agent->streamReply($conversation) as $delta) {
-                $buffer .= $delta;
-                if ($canStream) {
-                    $this->stream(to: 'assistant-stream', content: $buffer, replace: true);
-                }
+            // Drive the generator to completion; the agent persists the
+            // assistant message once generation finishes.
+            foreach ($agent->streamReply($conversation) as $ignoredDelta) {
+                // no-op: streaming to the browser is intentionally disabled.
             }
         } catch (\Throwable $exception) {
             Log::error('coach.stream_failed', [
@@ -161,9 +171,7 @@ new class extends Component
             </flux:text>
         @endforelse
 
-        <div wire:stream="assistant-stream" class="text-sm whitespace-pre-wrap"></div>
-
-        <div wire:loading wire:target="streamReply" class="flex items-center gap-2 text-sm text-zinc-500">
+        <div wire:loading wire:target="send,streamReply" class="flex items-center gap-2 text-sm text-zinc-500">
             <flux:icon.sparkles class="size-4 animate-pulse text-rose-500" />
             {{ __('Coach is typing…') }}
         </div>
@@ -178,7 +186,7 @@ new class extends Component
                 class="flex-1"
                 x-on:keydown.enter.prevent="if (! $event.shiftKey) $wire.send()"
             />
-            <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled" wire:target="send">
+            <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled" wire:target="send,streamReply">
                 {{ __('Send') }}
             </flux:button>
         </div>

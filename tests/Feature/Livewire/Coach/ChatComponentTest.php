@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Livewire\Coach;
 
 use App\Models\CoachConversation;
+use App\Models\CoachMessage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
@@ -88,5 +89,23 @@ final class ChatComponentTest extends TestCase
             ->set('draft', '')
             ->call('send')
             ->assertHasErrors(['draft']);
+    }
+
+    #[Test]
+    public function it_does_not_enqueue_a_second_reply_while_one_is_pending(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        Prism::fake([TextResponseFake::make()->withText('hi')]);
+
+        Volt::test('coach.chat')
+            ->set('draft', 'first')
+            ->call('send')
+            ->assertSet('pendingMessage', 'first')
+            ->set('draft', 'second')
+            ->call('send')
+            ->assertSet('pendingMessage', 'first');
+
+        $this->assertSame(1, CoachMessage::query()->where('role', 'user')->count());
     }
 }
