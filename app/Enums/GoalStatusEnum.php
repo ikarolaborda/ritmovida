@@ -10,4 +10,14 @@ enum GoalStatusEnum: string
     case Achieved = 'achieved';
     case Failed = 'failed';
     case Abandoned = 'abandoned';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Active => __('Active'),
+            self::Achieved => __('Achieved'),
+            self::Failed => __('Failed'),
+            self::Abandoned => __('Abandoned'),
+        };
+    }
 }

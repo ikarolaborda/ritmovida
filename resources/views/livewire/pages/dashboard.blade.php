@@ -39,8 +39,28 @@ new class extends Component
             ->values()
             ->all();
 
+        // Reference snapshots: the most recent weight at or before each cutoff,
+        // for at-a-glance comparison. Null when no reading existed that far back.
+        $weightReferences = collect([7, 30, 60])->map(function (int $days) use ($user): array {
+            $cutoff = now()->subDays($days)->startOfDay();
+
+            $reading = ScaleReading::query()
+                ->where('user_id', $user->id)
+                ->where('weight_g', '>', 0)
+                ->where('measured_at', '<=', $cutoff)
+                ->orderByDesc('measured_at')
+                ->first();
+
+            return [
+                'days' => $days,
+                'kg' => $reading !== null ? round($reading->weight_g / 1000, 2) : null,
+                'on' => $reading?->measured_at?->format('M j'),
+            ];
+        })->all();
+
         return [
             'user' => $user,
+            'weightReferences' => $weightReferences,
             'latestReading' => $latestReading,
             'bodyFat' => $latestReading?->bodyComposition?->body_fat_pct,
             'bodyScore' => $latestReading?->bodyComposition?->body_score,
@@ -108,6 +128,21 @@ new class extends Component
             <flux:text class="mt-1 text-sm text-zinc-500">{{ $activeGoals > 0 ? __('In progress') : __('Define one in Goals') }}</flux:text>
         </flux:card>
     </div>
+
+    <flux:card>
+        <flux:heading size="sm">{{ __('Weight for reference') }}</flux:heading>
+        <div class="mt-3 grid grid-cols-3 gap-4">
+            @foreach ($weightReferences as $ref)
+                <div>
+                    <flux:subheading>{{ __(':n days ago', ['n' => $ref['days']]) }}</flux:subheading>
+                    <flux:heading size="lg" class="mt-1">{{ $ref['kg'] !== null ? $ref['kg'] . ' kg' : '—' }}</flux:heading>
+                    @if ($ref['on'])
+                        <flux:text class="text-xs text-zinc-400">{{ $ref['on'] }}</flux:text>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    </flux:card>
 
     @if (count($weightSeries) >= 2)
         <flux:card>

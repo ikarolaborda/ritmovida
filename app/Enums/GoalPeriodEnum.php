@@ -10,4 +10,14 @@ enum GoalPeriodEnum: string
     case Weekly = 'weekly';
     case Monthly = 'monthly';
     case Custom = 'custom';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Daily => __('Daily'),
+            self::Weekly => __('Weekly'),
+            self::Monthly => __('Monthly'),
+            self::Custom => __('Custom'),
+        };
+    }
 }
