@@ -31,6 +31,10 @@ final class StreamCoachReplyController
         return response()->stream(function () use ($request, $conversation): void {
             @set_time_limit(130);
 
+            // Survive a client disconnect long enough to record a defined state
+            // rather than being SIGKILLed mid-generation by php-fpm.
+            ignore_user_abort(true);
+
             $frame = function (string $data, ?string $event = null): void {
                 if ($event !== null) {
                     echo 'event: '.$event."\n";
@@ -70,8 +74,33 @@ final class StreamCoachReplyController
                     return;
                 }
 
+                $aborted = false;
+                $partial = '';
+
                 foreach ((new HealthCoachAgent($request->user()))->streamReply($conversation) as $delta) {
+                    $partial .= $delta;
                     $frame(json_encode(['delta' => $delta], JSON_THROW_ON_ERROR));
+
+                    if (connection_aborted() !== 0) {
+                        $aborted = true;
+                        break;
+                    }
+                }
+
+                if ($aborted) {
+                    // Breaking the loop abandons the agent generator before its
+                    // own persist runs, so record a defined turn here. Keep what
+                    // was already streamed (don't discard or contradict it); only
+                    // fall back to a generic notice when nothing was produced.
+                    CoachMessage::query()->create([
+                        'coach_conversation_id' => $conversation->id,
+                        'role' => 'assistant',
+                        'content' => $partial !== ''
+                            ? $partial
+                            : __('The reply was interrupted — please ask again.'),
+                    ]);
+
+                    return;
                 }
 
                 $frame('{}', 'done');
