@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'user_id',
+    'external_uuid',
     'measured_at',
     'weight_g',
     'impedance_ohm',

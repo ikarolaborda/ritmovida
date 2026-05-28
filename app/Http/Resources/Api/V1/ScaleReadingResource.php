@@ -26,6 +26,10 @@ class ScaleReadingResource extends JsonResource
             'impedance_ohm' => $this->impedance_ohm,
             'stabilized' => (bool) $this->stabilized,
             'source' => $this->source?->value,
+            'external_uuid' => $this->external_uuid,
+            // Clients use this to know which records they may re-export to an
+            // external store: HealthKit-origin readings are non-authoritative.
+            'authoritative' => $this->source?->isAuthoritative() ?? true,
             'device_address' => $this->device_address,
             'body_composition' => $this->whenLoaded('bodyComposition', fn () => [
                 // Decimal casts serialize as strings; emit JSON numbers so API clients decode floats.
