@@ -13,6 +13,7 @@
         "ext-bcmath": "*",
         "ext-intl": "*",
         "ext-pdo": "*",
+        "firebase/php-jwt": "^7.0",
         "guzzlehttp/guzzle": "^7.9",
         "laravel/framework": "^13.8",
         "laravel/sanctum": "^4.0",

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Push;
 
+use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Http;
 use OpenSSLAsymmetricKey;
 
@@ -155,42 +156,7 @@ final class ApnsClient
 
     private function signJwt(OpenSSLAsymmetricKey $key, string $teamId, string $keyId): string
     {
-        $header = $this->base64Url((string) json_encode(['alg' => 'ES256', 'kid' => $keyId], JSON_THROW_ON_ERROR));
-        $claims = $this->base64Url((string) json_encode(['iss' => $teamId, 'iat' => time()], JSON_THROW_ON_ERROR));
-        $signingInput = $header.'.'.$claims;
-
-        $der = '';
-        openssl_sign($signingInput, $der, $key, OPENSSL_ALGO_SHA256);
-
-        return $signingInput.'.'.$this->base64Url($this->derToJose($der));
-    }
-
-    /**
-     * Convert an ASN.1 DER ECDSA signature (SEQUENCE{INTEGER r, INTEGER s}) to
-     * the JOSE raw form (32-byte r || 32-byte s) that ES256 JWTs require.
-     */
-    private function derToJose(string $der): string
-    {
-        $offset = 2;
-
-        if ((ord($der[1]) & 0x80) !== 0) {
-            $offset += ord($der[1]) & 0x7F;
-        }
-
-        $readInteger = function () use ($der, &$offset): string {
-            $length = ord($der[$offset + 1]);
-            $value = substr($der, $offset + 2, $length);
-            $offset += 2 + $length;
-
-            return str_pad(ltrim($value, "\x00"), 32, "\x00", STR_PAD_LEFT);
-        };
-
-        return $readInteger().$readInteger();
-    }
-
-    private function base64Url(string $data): string
-    {
-        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+        return JWT::encode(['iss' => $teamId, 'iat' => time()], $key, 'ES256', $keyId);
     }
 
     private function resolveKey(): ?OpenSSLAsymmetricKey
