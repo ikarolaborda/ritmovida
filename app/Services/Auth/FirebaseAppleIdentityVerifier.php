@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Auth;
+
+use App\Exceptions\AppleAuthException;
+use Closure;
+use Firebase\JWT\JWK;
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Throwable;
+
+final class FirebaseAppleIdentityVerifier implements AppleIdentityVerifier
+{
+    private const string ISSUER = 'https://appleid.apple.com';
+
+    private const string KEYS_URL = 'https://appleid.apple.com/auth/keys';
+
+    private const string KEYS_CACHE_KEY = 'apple.jwks';
+
+    /** @var Closure(bool): array<string, Key> */
+    private readonly Closure $keyResolver;
+
+    /**
+     * @param  (Closure(bool): array<string, Key>)|null  $keyResolver  Resolves the Apple signing
+     *                                                                 keys; injectable so tests can
+     *                                                                 supply a known key without
+     *                                                                 reaching the network.
+     */
+    public function __construct(
+        private readonly string $clientId,
+        ?Closure $keyResolver = null,
+    ) {
+        $this->keyResolver = $keyResolver ?? $this->defaultKeyResolver();
+    }
+
+    public function verify(string $identityToken, string $rawNonce): AppleIdentity
+    {
+        $payload = $this->decode($identityToken);
+
+        if (($payload->iss ?? null) !== self::ISSUER) {
+            throw new AppleAuthException('Unexpected Apple token issuer.');
+        }
+
+        if (! $this->audienceMatches($payload->aud ?? null)) {
+            throw new AppleAuthException('Apple token audience mismatch.');
+        }
+
+        // The app sends SHA-256(rawNonce) to Apple, which echoes it in the `nonce` claim; we hash
+        // the raw nonce the client sent us and compare in constant time to block replay.
+        $presentedNonce = isset($payload->nonce) ? (string) $payload->nonce : '';
+
+        if (! hash_equals(hash('sha256', $rawNonce), $presentedNonce)) {
+            throw new AppleAuthException('Apple token nonce mismatch.');
+        }
+
+        $sub = (string) ($payload->sub ?? '');
+
+        if ($sub === '') {
+            throw new AppleAuthException('Apple token missing subject.');
+        }
+
+        $email = isset($payload->email) ? (string) $payload->email : null;
+
+        return new AppleIdentity(sub: $sub, email: $email);
+    }
+
+    private function decode(string $identityToken): object
+    {
+        try {
+            return JWT::decode($identityToken, ($this->keyResolver)(false));
+        } catch (Throwable) {
+            // Tolerate Apple key rotation: refresh the keys and retry once before giving up.
+            try {
+                return JWT::decode($identityToken, ($this->keyResolver)(true));
+            } catch (Throwable $e) {
+                throw new AppleAuthException('Invalid Apple identity token.', previous: $e);
+            }
+        }
+    }
+
+    private function audienceMatches(string|array|null $aud): bool
+    {
+        if (is_array($aud)) {
+            return in_array($this->clientId, $aud, true);
+        }
+
+        return $aud === $this->clientId;
+    }
+
+    /**
+     * @return Closure(bool): array<string, Key>
+     */
+    private function defaultKeyResolver(): Closure
+    {
+        return function (bool $forceRefresh): array {
+            if ($forceRefresh) {
+                Cache::forget(self::KEYS_CACHE_KEY);
+            }
+
+            $jwks = Cache::remember(
+                self::KEYS_CACHE_KEY,
+                now()->addHours(12),
+                fn (): array => Http::acceptJson()->get(self::KEYS_URL)->throw()->json(),
+            );
+
+            // Pinning RS256 prevents an algorithm-confusion attack from a forged JWK 'alg'.
+            return JWK::parseKeySet($jwks, 'RS256');
+        };
+    }
+}

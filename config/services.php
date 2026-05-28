@@ -45,4 +45,10 @@ return [
         'endpoint' => env('TAVILY_ENDPOINT', 'https://api.tavily.com'),
     ],
 
+    'apple' => [
+        // The Sign in with Apple audience: the app's bundle id, which the identity token's `aud`
+        // claim must match.
+        'client_id' => env('APPLE_CLIENT_ID', 'aerolambda.tech.heartbeatapp'),
+    ],
+
 ];

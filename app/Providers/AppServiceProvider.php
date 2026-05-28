@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Auth\AppleIdentityVerifier;
+use App\Services\Auth\FirebaseAppleIdentityVerifier;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +13,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(
+            AppleIdentityVerifier::class,
+            fn (): FirebaseAppleIdentityVerifier => new FirebaseAppleIdentityVerifier(
+                (string) config('services.apple.client_id'),
+            ),
+        );
     }
 
     /**
