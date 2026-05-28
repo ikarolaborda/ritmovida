@@ -112,4 +112,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(AiRecommendation::class);
     }
+
+    /**
+     * @return HasMany<CoachConversation, $this>
+     */
+    public function coachConversations(): HasMany
+    {
+        return $this->hasMany(CoachConversation::class);
+    }
 }

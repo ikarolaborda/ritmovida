@@ -7,12 +7,16 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Coach\ConversationController;
+use App\Http\Controllers\Api\V1\Coach\MessageController;
+use App\Http\Controllers\Api\V1\Coach\RecommendationController;
 use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\MeasurementController;
 use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
 use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
 use App\Http\Controllers\Api\V1\WorkoutController;
+use App\Http\Controllers\Coach\StreamCoachReplyController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -45,6 +49,23 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         Route::apiResource('workouts', WorkoutController::class)
             ->only(['index', 'store']);
+
+        Route::prefix('coach')->name('coach.')->group(function (): void {
+            Route::get('conversations', [ConversationController::class, 'index'])
+                ->name('conversations.index');
+
+            // Reuses the web SSE controller verbatim — it authorizes via the
+            // route-bound conversation owner and reads only $request->user(),
+            // so it works unchanged under Bearer (Sanctum) auth.
+            Route::get('conversations/{conversation}/stream', StreamCoachReplyController::class)
+                ->name('conversations.stream');
+
+            Route::post('messages', [MessageController::class, 'store'])
+                ->name('messages.store');
+
+            Route::get('recommendations', [RecommendationController::class, 'index'])
+                ->name('recommendations.index');
+        });
     });
 });
 
