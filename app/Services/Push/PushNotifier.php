@@ -17,46 +17,54 @@ final class PushNotifier
 
     /**
      * @param  array<string, mixed>  $data  custom (non-`aps`) payload keys
+     * @return list<array{device_token_id: int, ok: bool, status: int, reason: ?string, pruned: bool}>
      */
-    public function notify(User $user, string $title, string $body, array $data = []): void
+    public function notify(User $user, string $title, string $body, array $data = []): array
     {
         if (! $this->apns->isActive()) {
-            return;
+            return [];
         }
 
         $payload = $this->payload($title, $body, $data);
+        $results = [];
 
         foreach ($user->deviceTokens()->get() as $deviceToken) {
             $result = $this->apns->send($deviceToken->token, $payload);
 
             if ($result['disabled']) {
-                return;
+                break;
             }
 
-            if ($result['prune']) {
+            $pruned = $result['prune'];
+
+            if ($pruned) {
                 $deviceToken->delete();
                 Log::info('push.token_pruned', [
                     'user_id' => $user->id,
                     'device_token_id' => $deviceToken->id,
                     'reason' => $result['reason'],
                 ]);
-
-                continue;
-            }
-
-            if ($result['ok']) {
+            } elseif ($result['ok']) {
                 $deviceToken->forceFill(['last_used_at' => now()])->save();
-
-                continue;
+            } else {
+                Log::warning('push.send_failed', [
+                    'user_id' => $user->id,
+                    'device_token_id' => $deviceToken->id,
+                    'status' => $result['status'],
+                    'reason' => $result['reason'],
+                ]);
             }
 
-            Log::warning('push.send_failed', [
-                'user_id' => $user->id,
+            $results[] = [
                 'device_token_id' => $deviceToken->id,
+                'ok' => $result['ok'],
                 'status' => $result['status'],
                 'reason' => $result['reason'],
-            ]);
+                'pruned' => $pruned,
+            ];
         }
+
+        return $results;
     }
 
     /**
