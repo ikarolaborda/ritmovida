@@ -6,9 +6,11 @@ namespace Tests\Feature\Jobs;
 
 use App\Enums\AiRecommendationKindEnum;
 use App\Jobs\GenerateWeeklyCoachingReport;
+use App\Jobs\SendPushNotification;
 use App\Models\AiRecommendation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\Test;
 use Prism\Prism\Facades\Prism;
@@ -50,6 +52,37 @@ final class GenerateWeeklyCoachingReportTest extends TestCase
         $this->assertStringContainsString('Solid week', $rec->body_md);
         $this->assertStringContainsString('Sleep ≥ 7h', $rec->body_md);
         $this->assertSame(['https://example.com/sleep-tips'], $rec->sources);
+    }
+
+    #[Test]
+    public function it_dispatches_a_push_notification_after_persisting_the_report(): void
+    {
+        Http::fake();
+        Bus::fake();
+
+        $user = User::factory()->create();
+
+        Prism::fake([
+            StructuredResponseFake::make()
+                ->withText('ignored')
+                ->withStructured([
+                    'summary' => 'Solid week.',
+                    'wins' => ['One'],
+                    'risks' => ['Two'],
+                    'next_week_focus' => ['Three'],
+                    'meal_suggestions' => null,
+                    'workout_plan' => null,
+                    'sources' => null,
+                ]),
+        ]);
+
+        (new GenerateWeeklyCoachingReport($user->id))->handle();
+
+        Bus::assertDispatched(
+            SendPushNotification::class,
+            fn (SendPushNotification $job): bool => $job->userId === $user->id
+                && $job->data['kind'] === AiRecommendationKindEnum::Weekly->value,
+        );
     }
 
     #[Test]

@@ -63,6 +63,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Push notifications (Apple APNs)
+    |--------------------------------------------------------------------------
+    |
+    | Token-based (.p8) APNs auth. `bundle_id` doubles as the apns-topic.
+    | Provide the key inline (`APNS_PRIVATE_KEY`, raw or base64 PEM — preferred
+    | for a managed prod secret) or by path (`APNS_PRIVATE_KEY_PATH`, resolved
+    | against the project root in dev). Sending is a no-op unless enabled and a
+    | key resolves, mirroring the AI-keys-optional degradation.
+    |
+    */
+
+    'push' => [
+        'apns' => [
+            'enabled' => (bool) env('APNS_ENABLED', false),
+            'environment' => env('APNS_ENVIRONMENT', 'sandbox'),
+            'key_id' => env('APNS_KEY_ID'),
+            'team_id' => env('APNS_TEAM_ID'),
+            'bundle_id' => env('APNS_BUNDLE_ID'),
+            'private_key' => env('APNS_PRIVATE_KEY'),
+            'private_key_path' => env('APNS_PRIVATE_KEY_PATH'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Web search (Tavily)
     |--------------------------------------------------------------------------
     */

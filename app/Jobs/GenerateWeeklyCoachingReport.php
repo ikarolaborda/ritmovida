@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Prism\Prism\Facades\Prism;
 use Prism\Prism\Schema\ArraySchema;
 use Prism\Prism\Schema\ObjectSchema;
@@ -73,7 +74,7 @@ final class GenerateWeeklyCoachingReport implements ShouldQueue
             return;
         }
 
-        AiRecommendation::query()->create([
+        $recommendation = AiRecommendation::query()->create([
             'user_id' => $user->id,
             'kind' => AiRecommendationKindEnum::Weekly->value,
             'title' => 'Weekly review · '.now()->format('Y-m-d'),
@@ -87,6 +88,14 @@ final class GenerateWeeklyCoachingReport implements ShouldQueue
                 ->all(),
             'sources' => $structured['sources'] ?? [],
         ]);
+
+        // Best-effort nudge; a push failure must never fail report generation.
+        SendPushNotification::dispatch(
+            $user->id,
+            __('Your weekly review is ready'),
+            Str::limit((string) ($structured['summary'] ?? ''), 140),
+            ['kind' => AiRecommendationKindEnum::Weekly->value, 'recommendation_id' => $recommendation->id],
+        )->afterCommit();
     }
 
     /**
