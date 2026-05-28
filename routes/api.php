@@ -11,12 +11,15 @@ use App\Http\Controllers\Api\V1\Coach\ConversationController;
 use App\Http\Controllers\Api\V1\Coach\MessageController;
 use App\Http\Controllers\Api\V1\Coach\RecommendationController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
+use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\MealController;
+use App\Http\Controllers\Api\V1\MealEstimateController;
 use App\Http\Controllers\Api\V1\MeasurementController;
 use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
 use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
 use App\Http\Controllers\Api\V1\WorkoutController;
+use App\Http\Controllers\Api\V1\WorkoutSuggestController;
 use App\Http\Controllers\Coach\StreamCoachReplyController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -45,8 +48,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->middleware('ability:'.TokenAbility::MeasurementsWrite->value)
             ->name('measurements.store');
 
+        // AI meal estimate (review-then-save; nothing persisted here). Declared before the
+        // meals resource so the literal segment can't be captured by a resource param.
+        Route::post('meals/estimate', MealEstimateController::class)->name('meals.estimate');
+
         Route::apiResource('meals', MealController::class)
             ->only(['index', 'store']);
+
+        // Workout catalog + AI suggestion, declared before the workouts resource.
+        Route::get('exercises', ExerciseController::class)->name('exercises.index');
+        Route::post('workouts/suggest', WorkoutSuggestController::class)->name('workouts.suggest');
 
         Route::apiResource('workouts', WorkoutController::class)
             ->only(['index', 'store']);
