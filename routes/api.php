@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Coach\ConversationController;
 use App\Http\Controllers\Api\V1\Coach\MessageController;
 use App\Http\Controllers\Api\V1\Coach\RecommendationController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\MeasurementController;
 use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
@@ -49,6 +50,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         Route::apiResource('workouts', WorkoutController::class)
             ->only(['index', 'store']);
+
+        Route::post('device-tokens', [DeviceTokenController::class, 'store'])
+            ->name('device-tokens.store');
 
         Route::prefix('coach')->name('coach.')->group(function (): void {
             Route::get('conversations', [ConversationController::class, 'index'])

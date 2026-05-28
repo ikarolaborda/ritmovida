@@ -120,4 +120,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(CoachConversation::class);
     }
+
+    /**
+     * @return HasMany<DeviceToken, $this>
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
 }
