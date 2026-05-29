@@ -158,6 +158,10 @@ FROM node-runtime AS frontend-build
 WORKDIR /app
 COPY --from=node-deps /app/node_modules ./node_modules
 COPY . .
+# app.css pulls Flux's stylesheet + blade stubs straight out of vendor/
+# (`@import '../../vendor/livewire/flux/dist/flux.css'`), but vendor/ is
+# .dockerignored, so overlay the production vendor tree before Vite runs.
+COPY --from=composer-prod /app/vendor ./vendor
 RUN --mount=type=cache,target=/app/node_modules/.cache,sharing=locked \
     npm run build
 
@@ -198,6 +202,79 @@ ENV APP_ENV=testing \
     PHP_OPCACHE_VALIDATE_TIMESTAMPS=1
 
 CMD ["php", "artisan", "test", "--compact"]
+
+# -----------------------------------------------------------------------------
+# app-frankenphp — single HTTP container for Azure Container Apps.
+#
+# Unlike app-prod (php-fpm on :9000, fronted by a separate web server), this
+# stage serves HTTP directly via FrankenPHP in *classic* mode (one process,
+# one port) so it can sit behind Container Apps' ingress with no sidecar.
+#
+# IMPORTANT: FrankenPHP's project root is /app (NOT /var/www/html). Every
+# path-dependent concern — the Azure Files upload mount, storage writability —
+# uses /app/storage/...
+#
+# `SERVER_NAME=:8080` makes Caddy bind plain HTTP on :8080 and disables the
+# automatic HTTPS it would otherwise attempt for a real hostname (TLS is
+# terminated upstream at the Container Apps ingress). The default entrypoint
+# runs `frankenphp run` with the bundled Caddyfile, which serves php_server
+# from {$SERVER_ROOT:-/app/public} — i.e. classic mode, not worker mode.
+# -----------------------------------------------------------------------------
+FROM dunglas/frankenphp:1-php8.5-alpine AS app-frankenphp
+
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    SERVER_NAME=:8080
+
+# install-php-extensions ships inside the FrankenPHP image. Mirror the runtime
+# extension set the app relies on. ext-redis is kept for parity with `base`
+# (and a future Redis switch); it is inert under the database cache/queue/session
+# drivers this deployment uses.
+RUN install-php-extensions \
+        bcmath \
+        gd \
+        intl \
+        opcache \
+        pcntl \
+        pdo_pgsql \
+        pgsql \
+        redis \
+        zip \
+    && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+# Production opcache tuning (timestamp validation off — the image is immutable).
+COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-heartbeat.ini
+
+WORKDIR /app
+
+# Composer binary so the autoloader can be dumped with the app classes present.
+COPY --from=composer-bin /usr/bin/composer /usr/bin/composer
+
+# Application source first…
+COPY . /app
+
+# …then overlay the production vendor tree and the built Vite assets.
+COPY --from=composer-prod /app/vendor /app/vendor
+COPY --from=frontend-build /app/public/build /app/public/build
+
+# Optimized, authoritative autoload; ensure every Laravel writable path exists
+# and is writable by the runtime process. Caddy needs /config and /data writable
+# too. config:cache is deliberately NOT run here — secrets are injected at
+# runtime via Container Apps env, so caching config at build time would freeze
+# stale values.
+RUN composer dump-autoload --optimize --classmap-authoritative \
+    && mkdir -p \
+        storage/framework/cache \
+        storage/framework/sessions \
+        storage/framework/testing \
+        storage/framework/views \
+        storage/logs \
+        storage/app/private \
+        storage/app/public \
+        bootstrap/cache \
+    && chmod -R ug+rwX storage bootstrap/cache /config /data
+
+EXPOSE 8080
 
 # -----------------------------------------------------------------------------
 # app-prod — final image with assets + autoload baked in, no source mutation
