@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\HistoryController;
 use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\MealEstimateController;
 use App\Http\Controllers\Api\V1\MeasurementController;
+use App\Http\Controllers\Api\V1\MedicationController;
 use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
 use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
@@ -73,6 +74,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->only(['index', 'store']);
 
         Route::apiResource('goals', GoalController::class)
+            ->only(['index', 'store', 'update', 'destroy']);
+
+        Route::apiResource('medications', MedicationController::class)
             ->only(['index', 'store', 'update', 'destroy']);
 
         Route::post('device-tokens', [DeviceTokenController::class, 'store'])
