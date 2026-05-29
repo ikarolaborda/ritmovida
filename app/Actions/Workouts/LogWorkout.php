@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Workouts;
 
+use App\Enums\WorkoutSourceEnum;
 use App\Models\Exercise;
 use App\Models\User;
 use App\Models\Workout;
@@ -33,6 +34,8 @@ final class LogWorkout
         ?string $notes,
         array $sets,
         ?string $clientGeneratedUuid = null,
+        ?WorkoutSourceEnum $source = null,
+        ?int $activeEnergyKcal = null,
     ): Workout {
         if ($clientGeneratedUuid !== null) {
             $existing = $this->findByClientUuid($user, $clientGeneratedUuid);
@@ -43,7 +46,7 @@ final class LogWorkout
         }
 
         try {
-            return DB::transaction(function () use ($user, $startedAt, $perceivedExertion, $notes, $sets, $clientGeneratedUuid): Workout {
+            return DB::transaction(function () use ($user, $startedAt, $perceivedExertion, $notes, $sets, $clientGeneratedUuid, $source, $activeEnergyKcal): Workout {
                 $start = $startedAt !== null ? CarbonImmutable::parse($startedAt) : CarbonImmutable::now();
 
                 $totalSeconds = 0;
@@ -51,6 +54,7 @@ final class LogWorkout
                 $workout = Workout::query()->create([
                     'user_id' => $user->id,
                     'client_generated_uuid' => $clientGeneratedUuid,
+                    'source' => $source,
                     'started_at' => $start,
                     'perceived_exertion' => $perceivedExertion,
                     'notes' => $notes,
@@ -75,24 +79,35 @@ final class LogWorkout
                     ]);
                 }
 
-                $bodyweightG = $this->calculator->bodyweightGramsFor($user, $start);
-                $effectiveG = $bodyweightG ?? $this->calculator->fallbackBodyweightGrams();
-
-                $persistedSets = $workout->sets()
-                    ->with('exercise')
-                    ->get()
-                    ->map(static fn (WorkoutSet $s): array => [
-                        'met' => (float) ($s->exercise?->met ?? 0),
-                        'duration_s' => (int) ($s->duration_s ?? 0),
-                    ])
-                    ->all();
-
                 if ($workout->started_at && $totalSeconds > 0) {
                     $workout->ended_at = $workout->started_at->copy()->addSeconds($totalSeconds);
                 }
 
-                $workout->calories_kcal = $this->calculator->totalKcal($persistedSets, $effectiveG);
-                $workout->bodyweight_g_used = $bodyweightG;
+                if ($source === WorkoutSourceEnum::HealthKit && $activeEnergyKcal !== null) {
+                    // HealthKit's device-measured active energy is taken as-given; we never
+                    // re-derive it from MET. HealthKit is an interop side-channel, not a
+                    // calorie source Heartbeat owns — mirrors how external body samples
+                    // bypass the raw scale decoder. bodyweight_g_used stays null to mark
+                    // this calorie figure as measured rather than MET-computed.
+                    $workout->calories_kcal = $activeEnergyKcal;
+                    $workout->bodyweight_g_used = null;
+                } else {
+                    $bodyweightG = $this->calculator->bodyweightGramsFor($user, $start);
+                    $effectiveG = $bodyweightG ?? $this->calculator->fallbackBodyweightGrams();
+
+                    $persistedSets = $workout->sets()
+                        ->with('exercise')
+                        ->get()
+                        ->map(static fn (WorkoutSet $s): array => [
+                            'met' => (float) ($s->exercise?->met ?? 0),
+                            'duration_s' => (int) ($s->duration_s ?? 0),
+                        ])
+                        ->all();
+
+                    $workout->calories_kcal = $this->calculator->totalKcal($persistedSets, $effectiveG);
+                    $workout->bodyweight_g_used = $bodyweightG;
+                }
+
                 $workout->save();
 
                 return $workout->load('sets.exercise');

@@ -22,6 +22,10 @@ class WorkoutResource extends JsonResource
         return [
             'id' => $this->id,
             'client_generated_uuid' => $this->client_generated_uuid,
+            'source' => $this->source?->value,
+            // Server-derived, never client-trusted. Clients must not re-export a
+            // workout where authoritative=false (HealthKit-origin) to prevent loops.
+            'authoritative' => $this->source?->isAuthoritative() ?? true,
             'updated_at' => $this->updated_at?->toIso8601String(),
             'started_at' => $this->started_at?->toIso8601String(),
             'ended_at' => $this->ended_at?->toIso8601String(),

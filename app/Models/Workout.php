@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\WorkoutSourceEnum;
 use Database\Factories\WorkoutFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'user_id',
     'client_generated_uuid',
+    'source',
     'started_at',
     'ended_at',
     'perceived_exertion',
@@ -32,6 +34,7 @@ class Workout extends Model
     protected function casts(): array
     {
         return [
+            'source' => WorkoutSourceEnum::class,
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
             'perceived_exertion' => 'integer',

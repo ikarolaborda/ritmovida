@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Workouts\LogWorkout;
+use App\Enums\WorkoutSourceEnum;
 use App\Http\Requests\Api\V1\StoreWorkoutRequest;
 use App\Http\Resources\Api\V1\WorkoutResource;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +42,9 @@ final class WorkoutController
 
     public function store(StoreWorkoutRequest $request): JsonResponse
     {
+        $source = $request->validated(StoreWorkoutRequest::SOURCE);
+        $activeEnergyKcal = $request->validated(StoreWorkoutRequest::ACTIVE_ENERGY_KCAL);
+
         $workout = $this->logWorkout->execute(
             user: $request->user(),
             startedAt: $request->validated(StoreWorkoutRequest::STARTED_AT),
@@ -48,6 +52,8 @@ final class WorkoutController
             notes: $request->validated(StoreWorkoutRequest::NOTES),
             sets: $request->validated(StoreWorkoutRequest::SETS),
             clientGeneratedUuid: $request->validated(StoreWorkoutRequest::CLIENT_GENERATED_UUID),
+            source: $source !== null ? WorkoutSourceEnum::from($source) : null,
+            activeEnergyKcal: $activeEnergyKcal !== null ? (int) $activeEnergyKcal : null,
         );
 
         $status = $workout->wasRecentlyCreated

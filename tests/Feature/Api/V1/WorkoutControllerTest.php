@@ -134,6 +134,129 @@ final class WorkoutControllerTest extends TestCase
     }
 
     #[Test]
+    public function it_stores_healthkit_measured_active_energy_and_skips_the_met_calculation(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $exercise = Exercise::factory()->create(['met' => 8.0]);
+
+        $this->postJson('/api/v1/workouts', [
+            'source' => 'healthkit',
+            'active_energy_kcal' => 347,
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 30]],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.source', 'healthkit')
+            ->assertJsonPath('data.authoritative', false)
+            ->assertJsonPath('data.calories_kcal', 347);
+
+        // The device-measured energy is stored verbatim and bodyweight_g_used stays
+        // null to mark it as measured rather than MET-derived.
+        $this->assertDatabaseHas('workouts', [
+            'user_id' => $user->id,
+            'source' => 'healthkit',
+            'calories_kcal' => 347,
+            'bodyweight_g_used' => null,
+        ]);
+    }
+
+    #[Test]
+    public function it_serializes_a_legacy_null_source_workout_as_authoritative_manual(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        // A pre-existing row whose source was never set (legacy/web/AI workout).
+        Workout::factory()->for($user)->create(['source' => null]);
+
+        $this->getJson('/api/v1/workouts')
+            ->assertOk()
+            ->assertJsonPath('data.0.source', null)
+            ->assertJsonPath('data.0.authoritative', true);
+    }
+
+    #[Test]
+    public function it_marks_manual_workouts_as_authoritative(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $exercise = Exercise::factory()->create();
+
+        $this->postJson('/api/v1/workouts', [
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 20]],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.source', null)
+            ->assertJsonPath('data.authoritative', true);
+    }
+
+    #[Test]
+    public function it_rejects_active_energy_on_a_non_healthkit_workout(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $exercise = Exercise::factory()->create();
+
+        $this->postJson('/api/v1/workouts', [
+            'active_energy_kcal' => 500,
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 20]],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('active_energy_kcal');
+    }
+
+    #[Test]
+    public function it_rejects_an_unknown_workout_source(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $exercise = Exercise::factory()->create();
+
+        $this->postJson('/api/v1/workouts', [
+            'source' => 'garmin',
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 20]],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('source');
+    }
+
+    #[Test]
+    public function it_does_not_overwrite_healthkit_calories_on_replay(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $exercise = Exercise::factory()->create();
+        $uuid = (string) Str::uuid();
+
+        $created = $this->postJson('/api/v1/workouts', [
+            'client_generated_uuid' => $uuid,
+            'source' => 'healthkit',
+            'active_energy_kcal' => 412,
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 25]],
+        ])->assertCreated()->assertJsonPath('data.calories_kcal', 412);
+
+        $id = $created->json('data.id');
+
+        // A replay carrying a different energy must return the original row untouched.
+        $this->postJson('/api/v1/workouts', [
+            'client_generated_uuid' => $uuid,
+            'source' => 'healthkit',
+            'active_energy_kcal' => 999,
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 25]],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.id', $id)
+            ->assertJsonPath('data.calories_kcal', 412);
+
+        $this->assertSame(1, Workout::query()->where('client_generated_uuid', $uuid)->count());
+    }
+
+    #[Test]
     public function it_returns_only_workouts_changed_after_the_since_cursor(): void
     {
         $user = User::factory()->create();
