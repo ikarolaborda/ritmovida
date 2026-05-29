@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\Coach\MessageController;
 use App\Http\Controllers\Api\V1\Coach\RecommendationController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\ExerciseController;
+use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\MealEstimateController;
 use App\Http\Controllers\Api\V1\MeasurementController;
@@ -63,6 +64,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         Route::apiResource('workouts', WorkoutController::class)
             ->only(['index', 'store']);
+
+        Route::apiResource('goals', GoalController::class)
+            ->only(['index', 'store', 'update', 'destroy']);
 
         Route::post('device-tokens', [DeviceTokenController::class, 'store'])
             ->name('device-tokens.store');
