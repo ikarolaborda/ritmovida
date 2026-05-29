@@ -16,7 +16,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             AppleIdentityVerifier::class,
             fn (): FirebaseAppleIdentityVerifier => new FirebaseAppleIdentityVerifier(
-                (string) config('services.apple.client_id'),
+                array_values(array_filter([
+                    (string) config('services.apple.client_id'),
+                    (string) config('services.apple.web_client_id'),
+                ])),
             ),
         );
     }

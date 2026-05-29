@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Auth\AppleCallbackController;
+use App\Http\Controllers\Auth\AppleRedirectController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Coach\StreamCoachReplyController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +17,14 @@ Route::middleware('guest')->group(function (): void {
 
     Volt::route('/register', 'auth.register')
         ->name('register');
+
+    Route::get('/auth/apple/redirect', AppleRedirectController::class)
+        ->name('auth.apple.redirect');
+
+    // Apple form_posts the identity token here; CSRF-exempt (cross-site POST) — the single-use
+    // session `state` is the CSRF control.
+    Route::post('/auth/apple/callback', AppleCallbackController::class)
+        ->name('auth.apple.callback');
 });
 
 Route::middleware('auth')->group(function (): void {

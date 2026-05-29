@@ -49,6 +49,13 @@ return [
         // The Sign in with Apple audience: the app's bundle id, which the identity token's `aud`
         // claim must match.
         'client_id' => env('APPLE_CLIENT_ID', 'aerolambda.tech.heartbeatapp'),
+
+        // The web Sign in with Apple flow authenticates against a Services ID (distinct from the
+        // iOS bundle id); the web id_token's `aud` is this value. Null disables the web button.
+        'web_client_id' => env('APPLE_WEB_CLIENT_ID'),
+
+        // The HTTPS return URL registered for the Services ID; Apple form_posts the id_token here.
+        'redirect_url' => env('APPLE_REDIRECT_URL'),
     ],
 
 ];

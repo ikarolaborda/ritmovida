@@ -88,6 +88,46 @@ final class FirebaseAppleIdentityVerifierTest extends TestCase
         $this->verifier()->verify($this->token(['sub' => '']), 'raw-nonce');
     }
 
+    #[Test]
+    public function it_pins_to_the_expected_audience_and_rejects_another_allowed_one(): void
+    {
+        // A verifier may accept several audiences (iOS bundle + web Services id), but when a caller
+        // pins one, a token minted for the other allowed audience must NOT be accepted — this is the
+        // channel separation that stops an iOS token being replayed on the web callback.
+        $verifier = new FirebaseAppleIdentityVerifier(
+            ['test.bundle', 'test.web'],
+            fn (bool $forceRefresh): array => ['testkid' => $this->publicKey],
+        );
+
+        $iosToken = $this->token(['aud' => 'test.bundle']);
+
+        $this->assertSame('000123.abc', $verifier->verify($iosToken, 'raw-nonce', 'test.bundle')->sub);
+
+        $this->expectException(AppleAuthException::class);
+        $verifier->verify($iosToken, 'raw-nonce', 'test.web');
+    }
+
+    #[Test]
+    public function it_parses_apples_string_email_verified_and_is_private_email_claims(): void
+    {
+        // Apple ships these as JSON strings, not booleans (per Apple's own token example).
+        $verified = $this->verifier()->verify(
+            $this->token(['email_verified' => 'true', 'is_private_email' => 'false']),
+            'raw-nonce',
+        );
+        $this->assertTrue($verified->emailVerified);
+        $this->assertFalse($verified->isPrivateEmail);
+        $this->assertTrue($verified->hasLinkableEmail());
+
+        $relay = $this->verifier()->verify(
+            $this->token(['email_verified' => 'false', 'is_private_email' => 'true']),
+            'raw-nonce',
+        );
+        $this->assertFalse($relay->emailVerified);
+        $this->assertTrue($relay->isPrivateEmail);
+        $this->assertFalse($relay->hasLinkableEmail());
+    }
+
     private function verifier(): FirebaseAppleIdentityVerifier
     {
         return new FirebaseAppleIdentityVerifier(

@@ -63,7 +63,7 @@ final class AppleAuthControllerTest extends TestCase
     {
         $this->app->bind(AppleIdentityVerifier::class, fn (): AppleIdentityVerifier => new class implements AppleIdentityVerifier
         {
-            public function verify(string $identityToken, string $rawNonce): AppleIdentity
+            public function verify(string $identityToken, string $rawNonce, ?string $expectedAudience = null): AppleIdentity
             {
                 throw new AppleAuthException('invalid');
             }
@@ -87,7 +87,7 @@ final class AppleAuthControllerTest extends TestCase
         {
             public function __construct(private readonly AppleIdentity $identity) {}
 
-            public function verify(string $identityToken, string $rawNonce): AppleIdentity
+            public function verify(string $identityToken, string $rawNonce, ?string $expectedAudience = null): AppleIdentity
             {
                 return $this->identity;
             }
