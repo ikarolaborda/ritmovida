@@ -7,9 +7,9 @@ namespace App\Agents\HealthCoach\Tools;
 use App\Enums\AiRecommendationKindEnum;
 use App\Models\AiRecommendation;
 use App\Models\User;
+use Prism\Prism\Facades\Tool;
 use Prism\Prism\Schema\ArraySchema;
 use Prism\Prism\Schema\StringSchema;
-use Prism\Prism\Facades\Tool;
 use Prism\Prism\Tool as BaseTool;
 
 final class LogRecommendationTool
@@ -19,7 +19,7 @@ final class LogRecommendationTool
     public function __invoke(): BaseTool
     {
         return Tool::as('log_recommendation')
-            ->for("Persist a coaching recommendation for the user so they can revisit it later. Call this after every substantive recommendation.")
+            ->for('Persist a coaching recommendation for the user so they can revisit it later. Call this after every substantive recommendation.')
             ->withStringParameter('title', 'Short headline (≤ 80 chars).')
             ->withStringParameter('body_md', 'Markdown body with the recommendation and rationale.')
             ->withParameter(
