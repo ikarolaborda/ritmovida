@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Coach\RecommendationController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\GoalController;
+use App\Http\Controllers\Api\V1\HistoryController;
 use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\MealEstimateController;
 use App\Http\Controllers\Api\V1\MeasurementController;
@@ -41,6 +42,12 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         Route::get('profile', ShowProfileController::class)->name('profile.show');
         Route::put('profile', UpdateProfileController::class)->name('profile.update');
+
+        /*
+         * Unified, derived activity timeline (no history table) — merges scale
+         * readings, meals, workouts, and daily logs via HistoryFeed.
+         */
+        Route::get('history', HistoryController::class)->name('history.index');
 
         Route::apiResource('scale-readings', ScaleReadingController::class)
             ->only(['index', 'store', 'show']);
