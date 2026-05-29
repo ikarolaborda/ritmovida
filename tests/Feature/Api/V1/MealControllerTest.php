@@ -32,14 +32,25 @@ final class MealControllerTest extends TestCase
         Sanctum::actingAs($user);
 
         $meal = Meal::factory()->for($user)->create(['type' => 'lunch']);
-        $food = Food::factory()->create(['kcal_per_100g' => 200]);
+        $food = Food::factory()->create([
+            'kcal_per_100g' => 200,
+            'protein_g_per_100g' => 25.5,
+            'carbs_g_per_100g' => 10,
+            'fat_g_per_100g' => 5,
+            'fiber_g_per_100g' => 2,
+        ]);
         MealItem::factory()->create(['meal_id' => $meal->id, 'food_id' => $food->id, 'grams' => 150]);
 
         $this->getJson('/api/v1/meals')
             ->assertOk()
             ->assertJsonPath('data.0.type', 'lunch')
             ->assertJsonPath('data.0.total_calories', 300)
-            ->assertJsonPath('data.0.items.0.calories', 300);
+            ->assertJsonPath('data.0.items.0.calories', 300)
+            ->assertJsonPath('data.0.items.0.protein_g_per_100g', 25.5)
+            // Whole-number floats can serialize as JSON ints; compare numerically.
+            ->assertJsonPath('data.0.items.0.carbs_g_per_100g', fn ($v): bool => (float) $v === 10.0)
+            ->assertJsonPath('data.0.items.0.fat_g_per_100g', fn ($v): bool => (float) $v === 5.0)
+            ->assertJsonPath('data.0.items.0.fiber_g_per_100g', fn ($v): bool => (float) $v === 2.0);
     }
 
     #[Test]
@@ -64,16 +75,17 @@ final class MealControllerTest extends TestCase
             'type' => 'breakfast',
             'notes' => 'Quick one',
             'items' => [
-                ['name' => 'Oats', 'grams' => 80, 'kcal_per_100g' => 380],
+                ['name' => 'Oats', 'grams' => 80, 'kcal_per_100g' => 380, 'protein_g_per_100g' => 13.5, 'carbs_g_per_100g' => 60, 'fat_g_per_100g' => 7, 'fiber_g_per_100g' => 10],
             ],
         ])
             ->assertCreated()
             ->assertJsonPath('data.type', 'breakfast')
             ->assertJsonPath('data.total_calories', 304)
-            ->assertJsonPath('data.items.0.name', 'Oats');
+            ->assertJsonPath('data.items.0.name', 'Oats')
+            ->assertJsonPath('data.items.0.protein_g_per_100g', 13.5);
 
         $this->assertDatabaseHas('meals', ['user_id' => $user->id, 'type' => 'breakfast']);
-        $this->assertDatabaseHas('foods', ['name' => 'Oats', 'kcal_per_100g' => 380]);
+        $this->assertDatabaseHas('foods', ['name' => 'Oats', 'kcal_per_100g' => 380, 'protein_g_per_100g' => 13.5]);
     }
 
     #[Test]
