@@ -1,0 +1,14 @@
+# ACR multi-step task: build the FrankenPHP production image with BuildKit, then push.
+# Used by .github/workflows/deploy.yml via:
+#   az acr run -r heartbeatacr37d0d3 -f acr-task.yaml --set tag=$GITHUB_SHA .
+# Lives at the repo ROOT on purpose: `az acr run` uploads a source tar that RESPECTS
+# .gitignore, and the canonical taskfile under .agent/ is gitignored -> silently
+# excluded from the upload context. `az acr build` is NOT used because it does not
+# enable BuildKit, which the app-frankenphp / Tailwind(flux.css) build stage requires.
+version: v1.1.0
+steps:
+  - build: --target app-frankenphp -t {{.Run.Registry}}/heartbeat:{{.Values.tag}} -f docker/Dockerfile .
+    env:
+      - DOCKER_BUILDKIT=1
+  - push:
+      - "{{.Run.Registry}}/heartbeat:{{.Values.tag}}"
