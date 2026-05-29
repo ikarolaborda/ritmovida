@@ -3,7 +3,9 @@
 use App\Actions\Scale\RecalculateBodyComposition;
 use App\Models\Profile;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Validate;
 use Livewire\Volt\Component;
 
@@ -85,6 +87,45 @@ new class extends Component
 
         session()->flash('status', __('Profile updated.'));
     }
+
+    public string $current_password = '';
+
+    public string $password = '';
+
+    public string $password_confirmation = '';
+
+    /**
+     * Lets a user set or change their password. Apple-created accounts have only a random bootstrap
+     * password (password_set_at null) and need none to set their first; everyone else must confirm
+     * their current password. A real (non-synthetic) email is required so email login is usable.
+     */
+    public function updatePassword(): void
+    {
+        $user = auth()->user();
+
+        if ($user->hasSyntheticAppleEmail()) {
+            $this->addError('password', __('Add a real email and save it before setting a password.'));
+
+            return;
+        }
+
+        $rules = ['password' => ['required', 'string', 'confirmed', Password::defaults()]];
+
+        if ($user->hasChosenPassword()) {
+            $rules['current_password'] = ['required', 'current_password'];
+        }
+
+        $validated = $this->validate($rules);
+
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'password_set_at' => now(),
+        ])->save();
+
+        $this->reset('current_password', 'password', 'password_confirmation');
+
+        session()->flash('status', __('Password updated.'));
+    }
 }; ?>
 
 <div class="space-y-6">
@@ -121,5 +162,33 @@ new class extends Component
 
             <flux:button variant="primary" type="submit">{{ __('Save changes') }}</flux:button>
         </form>
+    </flux:card>
+
+    <flux:card>
+        @if (auth()->user()->hasSyntheticAppleEmail())
+            <flux:heading size="lg">{{ __('Set a password') }}</flux:heading>
+            <flux:text class="mt-1">{{ __('Add a real email above and save it first — signing in with email needs a deliverable address.') }}</flux:text>
+        @else
+            <form wire:submit="updatePassword" class="space-y-5">
+                <flux:heading size="lg">
+                    {{ auth()->user()->hasChosenPassword() ? __('Change password') : __('Set a password') }}
+                </flux:heading>
+
+                @unless (auth()->user()->hasChosenPassword())
+                    <flux:text>{{ __('Set a password so you can also sign in with your email, alongside Apple.') }}</flux:text>
+                @endunless
+
+                @if (auth()->user()->hasChosenPassword())
+                    <flux:input wire:model="current_password" :label="__('Current password')" type="password" viewable required />
+                @endif
+
+                <flux:input wire:model="password" :label="__('New password')" type="password" viewable required />
+                <flux:input wire:model="password_confirmation" :label="__('Confirm new password')" type="password" viewable required />
+
+                <flux:button variant="primary" type="submit">
+                    {{ auth()->user()->hasChosenPassword() ? __('Change password') : __('Set password') }}
+                </flux:button>
+            </form>
+        @endif
     </flux:card>
 </div>

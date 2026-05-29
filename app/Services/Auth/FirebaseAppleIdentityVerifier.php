@@ -75,7 +75,22 @@ final class FirebaseAppleIdentityVerifier implements AppleIdentityVerifier
 
         $email = isset($payload->email) ? (string) $payload->email : null;
 
-        return new AppleIdentity(sub: $sub, email: $email);
+        return new AppleIdentity(
+            sub: $sub,
+            email: $email,
+            emailVerified: $this->claimIsTrue($payload->email_verified ?? null),
+            isPrivateEmail: $this->claimIsTrue($payload->is_private_email ?? null),
+        );
+    }
+
+    /**
+     * Apple ships `email_verified` / `is_private_email` as JSON strings ("true"/"false"), not
+     * booleans (per Apple's own token example). Treat anything that isn't an explicit true/"true"
+     * as false so a missing or malformed claim can never be read as "verified".
+     */
+    private function claimIsTrue(mixed $value): bool
+    {
+        return $value === true || $value === 'true';
     }
 
     private function decode(string $identityToken): object

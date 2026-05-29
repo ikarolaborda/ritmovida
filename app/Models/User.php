@@ -30,7 +30,27 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'password_set_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The reverse-DNS-ish suffix we synthesize for the unique+not-null email column when Apple
+     * withholds the user's real address. These accounts cannot use email-based login/recovery
+     * until a real verified email is absorbed.
+     */
+    public const string SYNTHETIC_APPLE_EMAIL_SUFFIX = '@appleid.local';
+
+    /** Whether the user has chosen their own password (vs only the Apple bootstrap random one). */
+    public function hasChosenPassword(): bool
+    {
+        return $this->password_set_at !== null;
+    }
+
+    /** Whether `email` is the synthetic Apple fallback rather than a real, deliverable address. */
+    public function hasSyntheticAppleEmail(): bool
+    {
+        return str_ends_with($this->email, self::SYNTHETIC_APPLE_EMAIL_SUFFIX);
     }
 
     /**

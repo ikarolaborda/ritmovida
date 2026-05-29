@@ -107,6 +107,27 @@ final class FirebaseAppleIdentityVerifierTest extends TestCase
         $verifier->verify($iosToken, 'raw-nonce', 'test.web');
     }
 
+    #[Test]
+    public function it_parses_apples_string_email_verified_and_is_private_email_claims(): void
+    {
+        // Apple ships these as JSON strings, not booleans (per Apple's own token example).
+        $verified = $this->verifier()->verify(
+            $this->token(['email_verified' => 'true', 'is_private_email' => 'false']),
+            'raw-nonce',
+        );
+        $this->assertTrue($verified->emailVerified);
+        $this->assertFalse($verified->isPrivateEmail);
+        $this->assertTrue($verified->hasLinkableEmail());
+
+        $relay = $this->verifier()->verify(
+            $this->token(['email_verified' => 'false', 'is_private_email' => 'true']),
+            'raw-nonce',
+        );
+        $this->assertFalse($relay->emailVerified);
+        $this->assertTrue($relay->isPrivateEmail);
+        $this->assertFalse($relay->hasLinkableEmail());
+    }
+
     private function verifier(): FirebaseAppleIdentityVerifier
     {
         return new FirebaseAppleIdentityVerifier(
