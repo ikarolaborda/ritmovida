@@ -14,6 +14,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Behind a TLS-terminating proxy (Azure Container Apps ingress, Cloudflare, etc.) trust the
+        // forwarded headers so the app sees the real client IP and https scheme — otherwise generated
+        // URLs, redirects, and secure cookies break.
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
