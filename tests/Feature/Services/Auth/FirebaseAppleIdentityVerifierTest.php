@@ -88,6 +88,25 @@ final class FirebaseAppleIdentityVerifierTest extends TestCase
         $this->verifier()->verify($this->token(['sub' => '']), 'raw-nonce');
     }
 
+    #[Test]
+    public function it_pins_to_the_expected_audience_and_rejects_another_allowed_one(): void
+    {
+        // A verifier may accept several audiences (iOS bundle + web Services id), but when a caller
+        // pins one, a token minted for the other allowed audience must NOT be accepted — this is the
+        // channel separation that stops an iOS token being replayed on the web callback.
+        $verifier = new FirebaseAppleIdentityVerifier(
+            ['test.bundle', 'test.web'],
+            fn (bool $forceRefresh): array => ['testkid' => $this->publicKey],
+        );
+
+        $iosToken = $this->token(['aud' => 'test.bundle']);
+
+        $this->assertSame('000123.abc', $verifier->verify($iosToken, 'raw-nonce', 'test.bundle')->sub);
+
+        $this->expectException(AppleAuthException::class);
+        $verifier->verify($iosToken, 'raw-nonce', 'test.web');
+    }
+
     private function verifier(): FirebaseAppleIdentityVerifier
     {
         return new FirebaseAppleIdentityVerifier(

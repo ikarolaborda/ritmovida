@@ -24,20 +24,30 @@ final class FirebaseAppleIdentityVerifier implements AppleIdentityVerifier
     /** @var Closure(bool): array<string, Key> */
     private readonly Closure $keyResolver;
 
+    /** @var list<string> */
+    private readonly array $allowedAudiences;
+
     /**
+     * @param  string|list<string>  $allowedAudiences  Every audience this verifier accepts —
+     *                                                 the iOS bundle id and/or the web Services id.
      * @param  (Closure(bool): array<string, Key>)|null  $keyResolver  Resolves the Apple signing
      *                                                                 keys; injectable so tests can
      *                                                                 supply a known key without
      *                                                                 reaching the network.
      */
     public function __construct(
-        private readonly string $clientId,
+        string|array $allowedAudiences,
         ?Closure $keyResolver = null,
     ) {
+        $this->allowedAudiences = array_values(array_filter(
+            is_array($allowedAudiences) ? $allowedAudiences : [$allowedAudiences],
+            static fn (string $audience): bool => $audience !== '',
+        ));
+
         $this->keyResolver = $keyResolver ?? $this->defaultKeyResolver();
     }
 
-    public function verify(string $identityToken, string $rawNonce): AppleIdentity
+    public function verify(string $identityToken, string $rawNonce, ?string $expectedAudience = null): AppleIdentity
     {
         $payload = $this->decode($identityToken);
 
@@ -45,7 +55,7 @@ final class FirebaseAppleIdentityVerifier implements AppleIdentityVerifier
             throw new AppleAuthException('Unexpected Apple token issuer.');
         }
 
-        if (! $this->audienceMatches($payload->aud ?? null)) {
+        if (! $this->audienceMatches($payload->aud ?? null, $expectedAudience)) {
             throw new AppleAuthException('Apple token audience mismatch.');
         }
 
@@ -82,13 +92,24 @@ final class FirebaseAppleIdentityVerifier implements AppleIdentityVerifier
         }
     }
 
-    private function audienceMatches(string|array|null $aud): bool
+    /**
+     * The token's audience must overlap the allowed set. When the caller pins an expected
+     * audience (channel separation), the token must carry exactly that value too — so a token
+     * minted for one channel (e.g. the iOS bundle id) is rejected on another (the web Services id).
+     */
+    private function audienceMatches(string|array|null $aud, ?string $expectedAudience): bool
     {
-        if (is_array($aud)) {
-            return in_array($this->clientId, $aud, true);
+        $presented = array_values(array_filter(
+            is_array($aud) ? $aud : [$aud],
+            static fn (mixed $value): bool => is_string($value) && $value !== '',
+        ));
+
+        if ($expectedAudience !== null) {
+            return in_array($expectedAudience, $this->allowedAudiences, true)
+                && in_array($expectedAudience, $presented, true);
         }
 
-        return $aud === $this->clientId;
+        return array_intersect($this->allowedAudiences, $presented) !== [];
     }
 
     /**

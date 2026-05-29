@@ -64,6 +64,19 @@ class extends Component
         </flux:button>
     </form>
 
+    @if (config('services.apple.web_client_id'))
+        <div class="mt-4 flex items-center gap-3">
+            <flux:separator class="flex-1" />
+            <flux:text class="text-xs">{{ __('or') }}</flux:text>
+            <flux:separator class="flex-1" />
+        </div>
+
+        {{-- Full-page navigation (not wire:navigate): this leaves the app for Apple's authorize page. --}}
+        <flux:button :href="route('auth.apple.redirect')" class="mt-4 w-full">
+            {{ __('Sign in with Apple') }}
+        </flux:button>
+    @endif
+
     <flux:text class="mt-6 text-center text-sm">
         {{ __("Don't have an account?") }}
         <flux:link :href="route('register')" wire:navigate>{{ __('Create one') }}</flux:link>

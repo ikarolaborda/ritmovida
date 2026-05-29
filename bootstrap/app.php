@@ -23,6 +23,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
         ]);
+
+        // Apple posts the Sign in with Apple callback cross-site, so it can't carry our CSRF token;
+        // the single-use session `state` parameter is the CSRF control for that route instead.
+        $middleware->validateCsrfTokens(except: [
+            'auth/apple/callback',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
