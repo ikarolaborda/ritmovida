@@ -1,0 +1,160 @@
+name: Deploy to Azure Container Apps
+
+# Auto-deploy on every push to main. A merged PR is a push of the merge commit
+# to main, so this single trigger covers both direct pushes and PR merges.
+# Do NOT add `pull_request` here — PRs are test-gated by ci.yml, never deployed.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Serialize production rollouts. Never cancel an in-flight deploy mid-rollout —
+# a half-applied image roll is worse than waiting.
+concurrency:
+  group: heartbeat-prod
+  cancel-in-progress: false
+
+permissions:
+  id-token: write   # required for azure/login OIDC
+  contents: read
+
+env:
+  RG: heartbeat-rg
+  ACR: heartbeatacr37d0d3
+  REGISTRY: heartbeatacr37d0d3.azurecr.io
+  IMAGE_REPO: heartbeat
+  MIGRATE_JOB: heartbeat-migrate
+  WEB_APP: heartbeat-web
+  QUEUE_APP: heartbeat-queue
+  SCHEDULER_APP: heartbeat-scheduler
+
+jobs:
+  deploy:
+    name: Build, migrate-first, roll
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC, secretless)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Preflight — pin subscription and assert resources exist
+        run: |
+          set -euo pipefail
+          az account set --subscription "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+          az acr show -n "$ACR" -g "$RG" -o none
+          az containerapp show -n "$WEB_APP" -g "$RG" -o none
+          az containerapp show -n "$QUEUE_APP" -g "$RG" -o none
+          az containerapp show -n "$SCHEDULER_APP" -g "$RG" -o none
+          az containerapp job show -n "$MIGRATE_JOB" -g "$RG" -o none
+
+      - name: Build & push image (ACR cloud build, BuildKit)
+        run: |
+          set -euo pipefail
+          # az acr build lacks BuildKit, which app-frankenphp/Tailwind needs, so use
+          # the committed multi-step taskfile via az acr run. Tag is the immutable SHA.
+          az acr run -r "$ACR" -f acr-task.yaml --set tag="$GITHUB_SHA" .
+
+      - name: Migrate-first gate (FAIL closed — never roll apps on a bad migration)
+        run: |
+          set -euo pipefail
+          IMAGE="$REGISTRY/$IMAGE_REPO:$GITHUB_SHA"
+
+          echo "Pointing $MIGRATE_JOB at $IMAGE and starting it..."
+          az containerapp job update -n "$MIGRATE_JOB" -g "$RG" --image "$IMAGE" -o none
+          EXEC=$(az containerapp job start -n "$MIGRATE_JOB" -g "$RG" --query name -o tsv)
+          echo "Migration execution: $EXEC"
+
+          # Bounded poll. Treat only Succeeded as pass; Failed/Canceled/timeout = hard fail.
+          DEADLINE=$(( SECONDS + 600 ))
+          STATUS=""
+          while [ "$SECONDS" -lt "$DEADLINE" ]; do
+            STATUS=$(az containerapp job execution show -n "$MIGRATE_JOB" -g "$RG" \
+              --job-execution-name "$EXEC" --query properties.status -o tsv 2>/dev/null || echo "")
+            echo "  migrate status: ${STATUS:-<pending>}"
+            case "$STATUS" in
+              Succeeded) echo "Migration succeeded."; exit 0 ;;
+              Failed|Canceled|Degraded)
+                echo "::error::Migration ended in status '$STATUS' — aborting before any app roll."
+                az containerapp job execution show -n "$MIGRATE_JOB" -g "$RG" \
+                  --job-execution-name "$EXEC" -o json || true
+                exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Migration did not reach Succeeded within timeout (last status '${STATUS:-none}') — aborting."
+          az containerapp job execution show -n "$MIGRATE_JOB" -g "$RG" \
+            --job-execution-name "$EXEC" -o json || true
+          exit 1
+
+      - name: Roll apps (web -> queue -> scheduler) with smoke + image rollback
+        run: |
+          set -euo pipefail
+          IMAGE="$REGISTRY/$IMAGE_REPO:$GITHUB_SHA"
+
+          # Record the currently-deployed image of each app for rollback. DB is NOT
+          # rolled back — migrations must be expand-contract safe (see note below).
+          PREV_WEB=$(az containerapp show -n "$WEB_APP" -g "$RG" --query "properties.template.containers[0].image" -o tsv)
+          PREV_QUEUE=$(az containerapp show -n "$QUEUE_APP" -g "$RG" --query "properties.template.containers[0].image" -o tsv)
+          PREV_SCHED=$(az containerapp show -n "$SCHEDULER_APP" -g "$RG" --query "properties.template.containers[0].image" -o tsv)
+          echo "Previous images: web=$PREV_WEB queue=$PREV_QUEUE scheduler=$PREV_SCHED"
+
+          rollback() {
+            echo "::warning::Rolling back app images to previous tags."
+            az containerapp update -n "$WEB_APP"       -g "$RG" --image "$PREV_WEB"   -o none || true
+            az containerapp update -n "$QUEUE_APP"     -g "$RG" --image "$PREV_QUEUE" -o none || true
+            az containerapp update -n "$SCHEDULER_APP" -g "$RG" --image "$PREV_SCHED" -o none || true
+          }
+
+          # Wait for an app's latest revision to finish provisioning.
+          wait_provisioned() {
+            local app="$1" deadline=$(( SECONDS + 300 )) rev state
+            rev=$(az containerapp show -n "$app" -g "$RG" --query properties.latestRevisionName -o tsv)
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              state=$(az containerapp revision show -n "$app" -g "$RG" --revision "$rev" \
+                --query properties.provisioningState -o tsv 2>/dev/null || echo "")
+              echo "  $app revision $rev: ${state:-<pending>}"
+              case "$state" in
+                Provisioned) return 0 ;;
+                Failed) return 1 ;;
+              esac
+              sleep 8
+            done
+            return 1
+          }
+
+          # web first; it carries ingress and the /up smoke signal.
+          az containerapp update -n "$WEB_APP" -g "$RG" --image "$IMAGE" -o none
+          if ! wait_provisioned "$WEB_APP"; then
+            echo "::error::web revision failed to provision."; rollback; exit 1
+          fi
+
+          FQDN=$(az containerapp show -n "$WEB_APP" -g "$RG" --query properties.configuration.ingress.fqdn -o tsv)
+          echo "Smoke-checking https://$FQDN/up ..."
+          OK=""
+          for i in $(seq 1 12); do
+            CODE=$(curl -fsS -o /dev/null -w '%{http_code}' "https://$FQDN/up" 2>/dev/null || echo "000")
+            echo "  attempt $i: HTTP $CODE"
+            if [ "$CODE" = "200" ]; then OK=1; break; fi
+            sleep 10
+          done
+          if [ -z "$OK" ]; then
+            echo "::error::web /up did not return 200 after rollout."; rollback; exit 1
+          fi
+
+          # queue, then scheduler. Stop and roll back on the first failure.
+          az containerapp update -n "$QUEUE_APP" -g "$RG" --image "$IMAGE" -o none
+          if ! wait_provisioned "$QUEUE_APP"; then
+            echo "::error::queue revision failed to provision."; rollback; exit 1
+          fi
+
+          az containerapp update -n "$SCHEDULER_APP" -g "$RG" --image "$IMAGE" -o none
+          if ! wait_provisioned "$SCHEDULER_APP"; then
+            echo "::error::scheduler revision failed to provision."; rollback; exit 1
+          fi
+
+          echo "Deploy complete: web, queue, scheduler all on $IMAGE."
