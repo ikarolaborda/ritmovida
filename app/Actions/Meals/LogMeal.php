@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Meals;
 
-use App\Models\Food;
+use App\Actions\Meals\Concerns\PersistsMealItems;
 use App\Models\Meal;
-use App\Models\MealItem;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -18,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class LogMeal
 {
+    use PersistsMealItems;
+
     /**
      * @param  list<array<string, mixed>>  $items  each: name, grams, kcal_per_100g, protein_g_per_100g, carbs_g_per_100g, fat_g_per_100g, fiber_g_per_100g
      */
@@ -41,30 +42,7 @@ final class LogMeal
                     'notes' => $notes,
                 ]);
 
-                foreach ($items as $item) {
-                    $name = trim((string) ($item['name'] ?? ''));
-
-                    if ($name === '') {
-                        continue;
-                    }
-
-                    $food = Food::query()->firstOrCreate(
-                        ['name' => $name, 'brand' => ($item['brand'] ?? null) ?: null],
-                        [
-                            'kcal_per_100g' => (int) round((float) ($item['kcal_per_100g'] ?? 0)),
-                            'protein_g_per_100g' => round((float) ($item['protein_g_per_100g'] ?? 0), 2),
-                            'carbs_g_per_100g' => round((float) ($item['carbs_g_per_100g'] ?? 0), 2),
-                            'fat_g_per_100g' => round((float) ($item['fat_g_per_100g'] ?? 0), 2),
-                            'fiber_g_per_100g' => round((float) ($item['fiber_g_per_100g'] ?? 0), 2),
-                        ],
-                    );
-
-                    MealItem::query()->create([
-                        'meal_id' => $meal->id,
-                        'food_id' => $food->id,
-                        'grams' => round((float) ($item['grams'] ?? 0), 2),
-                    ]);
-                }
+                $this->syncMealItems($meal, $items);
 
                 return $meal->load('items.food');
             });

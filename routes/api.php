@@ -65,14 +65,14 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('meals/estimate', MealEstimateController::class)->name('meals.estimate');
 
         Route::apiResource('meals', MealController::class)
-            ->only(['index', 'store']);
+            ->only(['index', 'store', 'update', 'destroy']);
 
         // Workout catalog + AI suggestion, declared before the workouts resource.
         Route::get('exercises', ExerciseController::class)->name('exercises.index');
         Route::post('workouts/suggest', WorkoutSuggestController::class)->name('workouts.suggest');
 
         Route::apiResource('workouts', WorkoutController::class)
-            ->only(['index', 'store']);
+            ->only(['index', 'store', 'update', 'destroy']);
 
         Route::apiResource('goals', GoalController::class)
             ->only(['index', 'store', 'update', 'destroy']);
