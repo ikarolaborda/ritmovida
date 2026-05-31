@@ -1,0 +1,286 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Api\V1;
+
+use App\Actions\Prescriptions\ParsePrescriptionMedications;
+use App\Enums\PrescriptionStatusEnum;
+use App\Models\Prescription;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\Test;
+use Prism\Prism\Facades\Prism;
+use Prism\Prism\Testing\StructuredResponseFake;
+use Tests\TestCase;
+
+final class PrescriptionControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('local');
+    }
+
+    #[Test]
+    public function the_prescription_endpoints_require_authentication(): void
+    {
+        $this->getJson('/api/v1/prescriptions')->assertUnauthorized();
+        $this->postJson('/api/v1/prescriptions', [])->assertUnauthorized();
+        $this->postJson('/api/v1/prescriptions/1/confirm', [])->assertUnauthorized();
+    }
+
+    #[Test]
+    public function it_uploads_and_parses_a_prescription_into_reviewable_items(): void
+    {
+        config(['prism.providers.openai.api_key' => 'test-key']);
+
+        Prism::fake([
+            StructuredResponseFake::make()->withStructured([
+                'medications' => [
+                    ['name' => 'Paracetamol', 'dci' => 'paracetamol', 'dose' => '500 mg', 'form' => 'tablet', 'posology' => '1x/day'],
+                    ['name' => '', 'dci' => '', 'dose' => '', 'form' => '', 'posology' => ''],
+                ],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $file = UploadedFile::fake()->createWithContent('guia.pdf', '%PDF-1.4 prescription bytes');
+
+        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'parsed')
+            ->assertJsonPath('data.original_filename', 'guia.pdf')
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.name', 'Paracetamol')
+            ->assertJsonPath('data.items.0.dose', '500 mg')
+            ->assertJsonPath('data.message', null);
+
+        $this->assertDatabaseHas('prescriptions', [
+            'user_id' => $user->id,
+            'status' => PrescriptionStatusEnum::Parsed->value,
+        ]);
+
+        /* Transient PHI: the uploaded file must not linger on disk after parsing. */
+        $this->assertSame([], Storage::disk('local')->allFiles('prescriptions/'.$user->id));
+    }
+
+    #[Test]
+    public function it_returns_a_graceful_failed_status_when_no_ai_key_is_configured(): void
+    {
+        config(['prism.providers.openai.api_key' => null]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $file = UploadedFile::fake()->createWithContent('guia.pdf', '%PDF-1.4 prescription bytes');
+
+        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.error', 'no_api_key')
+            ->assertJsonCount(0, 'data.items')
+            ->assertJsonPath('data.message', __('AI parsing is unavailable (no API key configured). You can still add medications manually.'));
+
+        $this->assertSame([], Storage::disk('local')->allFiles('prescriptions/'.$user->id));
+    }
+
+    #[Test]
+    public function it_returns_an_empty_result_with_a_message_when_nothing_is_extractable(): void
+    {
+        config(['prism.providers.openai.api_key' => 'test-key']);
+
+        Prism::fake([
+            StructuredResponseFake::make()->withStructured(['medications' => []]),
+        ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $file = UploadedFile::fake()->createWithContent('blank.png', 'fake png bytes');
+
+        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'parsed')
+            ->assertJsonCount(0, 'data.items')
+            ->assertJsonPath('data.message', __('No medications could be read from this file. Try a clearer scan or add them manually.'));
+    }
+
+    #[Test]
+    public function it_marks_the_prescription_failed_without_leaking_the_parser_error(): void
+    {
+        config(['prism.providers.openai.api_key' => 'test-key']);
+
+        $this->mock(ParsePrescriptionMedications::class)
+            ->shouldReceive('execute')
+            ->andThrow(new \RuntimeException('upstream provider exploded with secret detail'));
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $file = UploadedFile::fake()->createWithContent('guia.pdf', '%PDF-1.4 prescription bytes');
+
+        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.error', 'parse_failed')
+            ->assertJsonMissing(['error' => 'upstream provider exploded with secret detail']);
+
+        $this->assertSame([], Storage::disk('local')->allFiles('prescriptions/'.$user->id));
+    }
+
+    #[Test]
+    public function it_rejects_a_disallowed_file_type(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/v1/prescriptions', [
+            'file' => UploadedFile::fake()->create('payload.exe', 10),
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('file');
+    }
+
+    #[Test]
+    public function it_rejects_an_oversized_file(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/v1/prescriptions', [
+            'file' => UploadedFile::fake()->create('huge.pdf', 9000),
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('file');
+    }
+
+    #[Test]
+    public function it_imports_reviewed_items_as_prescription_sourced_medications(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $prescription = Prescription::factory()->for($user)->create([
+            'status' => PrescriptionStatusEnum::Parsed->value,
+        ]);
+
+        $this->postJson('/api/v1/prescriptions/'.$prescription->id.'/confirm', [
+            'items' => [
+                ['name' => 'Ibuprofen', 'dci' => 'ibuprofen', 'dose' => '400 mg', 'form' => 'tablet', 'posology' => '2x/day'],
+                ['name' => 'Omeprazole', 'dci' => '', 'dose' => '20 mg', 'form' => '', 'posology' => ''],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('imported_count', 2)
+            ->assertJsonPath('prescription.status', 'confirmed');
+
+        $this->assertDatabaseHas('medications', [
+            'user_id' => $user->id,
+            'name' => 'Ibuprofen',
+            'source' => 'prescription',
+            'category' => 'medication',
+            'active' => true,
+        ]);
+
+        $this->assertDatabaseHas('medications', [
+            'user_id' => $user->id,
+            'name' => 'Omeprazole',
+            'source' => 'prescription',
+            'dci' => null,
+        ]);
+
+        $this->assertDatabaseHas('prescriptions', [
+            'id' => $prescription->id,
+            'status' => PrescriptionStatusEnum::Confirmed->value,
+        ]);
+    }
+
+    #[Test]
+    public function it_is_idempotent_on_a_repeated_confirm(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $prescription = Prescription::factory()->for($user)->create([
+            'status' => PrescriptionStatusEnum::Confirmed->value,
+        ]);
+
+        $this->postJson('/api/v1/prescriptions/'.$prescription->id.'/confirm', [
+            'items' => [
+                ['name' => 'Ibuprofen', 'dci' => '', 'dose' => '', 'form' => '', 'posology' => ''],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('imported_count', 0);
+
+        $this->assertDatabaseCount('medications', 0);
+    }
+
+    #[Test]
+    public function it_does_not_confirm_another_users_prescription(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $prescription = Prescription::factory()->for($other)->create([
+            'status' => PrescriptionStatusEnum::Parsed->value,
+        ]);
+
+        $this->postJson('/api/v1/prescriptions/'.$prescription->id.'/confirm', [
+            'items' => [
+                ['name' => 'Ibuprofen', 'dci' => '', 'dose' => '', 'form' => '', 'posology' => ''],
+            ],
+        ])->assertNotFound();
+
+        $this->assertDatabaseCount('medications', 0);
+    }
+
+    #[Test]
+    public function it_requires_at_least_one_named_item_on_confirm(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $prescription = Prescription::factory()->for($user)->create([
+            'status' => PrescriptionStatusEnum::Parsed->value,
+        ]);
+
+        $this->postJson('/api/v1/prescriptions/'.$prescription->id.'/confirm', ['items' => []])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('items');
+
+        $this->postJson('/api/v1/prescriptions/'.$prescription->id.'/confirm', [
+            'items' => [['name' => '', 'dci' => '', 'dose' => '', 'form' => '', 'posology' => '']],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('items.0.name');
+    }
+
+    #[Test]
+    public function it_lists_only_the_authenticated_users_prescriptions_without_exposing_the_path(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        Prescription::factory()->for($user)->create(['original_filename' => 'mine.pdf']);
+        Prescription::factory()->for($other)->create(['original_filename' => 'theirs.pdf']);
+
+        $response = $this->getJson('/api/v1/prescriptions')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.original_filename', 'mine.pdf');
+
+        $this->assertArrayNotHasKey('path', $response->json('data.0'));
+    }
+}

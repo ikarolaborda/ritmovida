@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\MealEstimateController;
 use App\Http\Controllers\Api\V1\MeasurementController;
 use App\Http\Controllers\Api\V1\MedicationController;
+use App\Http\Controllers\Api\V1\PrescriptionController;
 use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
 use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
@@ -78,6 +79,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         Route::apiResource('medications', MedicationController::class)
             ->only(['index', 'store', 'update', 'destroy']);
+
+        /*
+         * Prescription import: upload a PDF/photo, parse it to a medication list
+         * for review, then confirm to create prescription-sourced Medications.
+         */
+        Route::get('prescriptions', [PrescriptionController::class, 'index'])
+            ->name('prescriptions.index');
+        Route::post('prescriptions', [PrescriptionController::class, 'store'])
+            ->name('prescriptions.store');
+        Route::post('prescriptions/{prescription}/confirm', [PrescriptionController::class, 'confirm'])
+            ->name('prescriptions.confirm');
 
         Route::post('device-tokens', [DeviceTokenController::class, 'store'])
             ->name('device-tokens.store');

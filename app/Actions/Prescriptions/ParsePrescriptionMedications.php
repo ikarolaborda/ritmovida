@@ -18,7 +18,7 @@ use Prism\Prism\ValueObjects\Media\Image;
  * The parse is never trusted directly — the caller presents the result for the
  * user to review and edit before anything is persisted.
  */
-final class ParsePrescriptionMedications
+class ParsePrescriptionMedications
 {
     /**
      * @return list<array{name: string, dci: string, dose: string, form: string, posology: string}>
