@@ -147,4 +147,90 @@ final class MealControllerTest extends TestCase
             ->assertJsonPath('data.0.id', $fresh->id)
             ->assertJsonPath('data.0.updated_at', fn (?string $value): bool => $value !== null);
     }
+
+    #[Test]
+    public function it_returns_only_meals_logged_on_the_selected_day(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $today = Meal::factory()->for($user)->create(['logged_at' => '2026-05-31 12:00:00']);
+        Meal::factory()->for($user)->create(['logged_at' => '2026-05-30 12:00:00']);
+        Meal::factory()->for($user)->create(['logged_at' => '2026-06-01 12:00:00']);
+
+        $this->getJson('/api/v1/meals?date=2026-05-31')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $today->id);
+    }
+
+    #[Test]
+    public function it_updates_a_meal_and_replaces_its_items(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $meal = Meal::factory()->for($user)->create(['type' => 'lunch']);
+        $food = Food::factory()->create(['kcal_per_100g' => 200]);
+        $staleItem = MealItem::factory()->create(['meal_id' => $meal->id, 'food_id' => $food->id, 'grams' => 150]);
+
+        $this->putJson('/api/v1/meals/'.$meal->id, [
+            'type' => 'dinner',
+            'notes' => 'Edited',
+            'items' => [
+                ['name' => 'Salmon', 'grams' => 200, 'kcal_per_100g' => 208],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.type', 'dinner')
+            ->assertJsonPath('data.notes', 'Edited')
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.name', 'Salmon');
+
+        $this->assertDatabaseMissing('meal_items', ['id' => $staleItem->id]);
+        $this->assertDatabaseHas('meals', ['id' => $meal->id, 'type' => 'dinner', 'notes' => 'Edited']);
+        $this->assertSame(1, $meal->fresh()->items()->count());
+    }
+
+    #[Test]
+    public function it_does_not_update_another_users_meal(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $meal = Meal::factory()->for($other)->create();
+
+        $this->putJson('/api/v1/meals/'.$meal->id, [
+            'type' => 'dinner',
+            'items' => [['name' => 'X', 'grams' => 10, 'kcal_per_100g' => 100]],
+        ])->assertNotFound();
+    }
+
+    #[Test]
+    public function it_deletes_a_meal(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $meal = Meal::factory()->for($user)->create();
+
+        $this->deleteJson('/api/v1/meals/'.$meal->id)->assertNoContent();
+
+        $this->assertDatabaseMissing('meals', ['id' => $meal->id]);
+    }
+
+    #[Test]
+    public function it_does_not_delete_another_users_meal(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $meal = Meal::factory()->for($other)->create();
+
+        $this->deleteJson('/api/v1/meals/'.$meal->id)->assertNotFound();
+
+        $this->assertDatabaseHas('meals', ['id' => $meal->id]);
+    }
 }

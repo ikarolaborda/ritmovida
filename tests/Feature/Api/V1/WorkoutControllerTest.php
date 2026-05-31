@@ -287,4 +287,117 @@ final class WorkoutControllerTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrorFor('since');
     }
+
+    #[Test]
+    public function it_returns_only_workouts_started_on_the_selected_day(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $today = Workout::factory()->for($user)->create(['started_at' => '2026-05-31 09:00:00']);
+        Workout::factory()->for($user)->create(['started_at' => '2026-05-30 09:00:00']);
+        Workout::factory()->for($user)->create(['started_at' => '2026-06-01 09:00:00']);
+
+        $this->getJson('/api/v1/workouts?date=2026-05-31')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $today->id);
+    }
+
+    #[Test]
+    public function it_updates_a_workout_and_replaces_its_sets(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $workout = Workout::factory()->for($user)->create(['perceived_exertion' => 3]);
+        $oldExercise = Exercise::factory()->create(['met' => 4.0]);
+        $staleSet = WorkoutSet::factory()->create(['workout_id' => $workout->id, 'exercise_id' => $oldExercise->id]);
+
+        $newExercise = Exercise::factory()->create(['name' => 'Rowing (moderate)', 'met' => 7.0]);
+
+        $this->putJson('/api/v1/workouts/'.$workout->id, [
+            'perceived_exertion' => 8,
+            'notes' => 'Edited',
+            'sets' => [
+                ['exercise_id' => $newExercise->id, 'minutes' => 30, 'reps' => 15],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.perceived_exertion', 8)
+            ->assertJsonPath('data.notes', 'Edited')
+            ->assertJsonCount(1, 'data.sets')
+            ->assertJsonPath('data.sets.0.exercise', 'Rowing (moderate)')
+            ->assertJsonPath('data.calories_kcal', fn ($v): bool => (int) $v > 0);
+
+        $this->assertDatabaseMissing('workout_sets', ['id' => $staleSet->id]);
+        $this->assertSame(1, $workout->fresh()->sets()->count());
+    }
+
+    #[Test]
+    public function it_resets_a_healthkit_workout_to_manual_on_edit(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $workout = Workout::factory()->for($user)->create([
+            'source' => 'healthkit',
+            'calories_kcal' => 500,
+            'bodyweight_g_used' => null,
+        ]);
+        $exercise = Exercise::factory()->create(['met' => 6.0]);
+
+        $this->putJson('/api/v1/workouts/'.$workout->id, [
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 20]],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.source', null)
+            ->assertJsonPath('data.authoritative', true);
+
+        // A hand-edit is a manual workout: calories are recomputed from MET, not the
+        // stale measured 500, and bodyweight_g_used is set (MET-derived marker).
+        $this->assertDatabaseHas('workouts', ['id' => $workout->id, 'source' => null]);
+    }
+
+    #[Test]
+    public function it_does_not_update_another_users_workout(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $workout = Workout::factory()->for($other)->create();
+        $exercise = Exercise::factory()->create();
+
+        $this->putJson('/api/v1/workouts/'.$workout->id, [
+            'sets' => [['exercise_id' => $exercise->id, 'minutes' => 10]],
+        ])->assertNotFound();
+    }
+
+    #[Test]
+    public function it_deletes_a_workout(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $workout = Workout::factory()->for($user)->create();
+
+        $this->deleteJson('/api/v1/workouts/'.$workout->id)->assertNoContent();
+
+        $this->assertDatabaseMissing('workouts', ['id' => $workout->id]);
+    }
+
+    #[Test]
+    public function it_does_not_delete_another_users_workout(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $workout = Workout::factory()->for($other)->create();
+
+        $this->deleteJson('/api/v1/workouts/'.$workout->id)->assertNotFound();
+
+        $this->assertDatabaseHas('workouts', ['id' => $workout->id]);
+    }
 }
