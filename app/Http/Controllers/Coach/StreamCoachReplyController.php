@@ -74,33 +74,14 @@ final class StreamCoachReplyController
                     return;
                 }
 
-                $aborted = false;
-                $partial = '';
-
+                // A client disconnect mid-stream is a transport concern only.
+                // ignore_user_abort keeps the worker alive so the generator runs
+                // to completion and HealthCoachAgent::streamReply persists the
+                // FULL reply — leaving the client a complete answer on the next
+                // load instead of the truncated turn a mid-loop break would save.
+                // Frames written after a disconnect are harmlessly discarded.
                 foreach ((new HealthCoachAgent($request->user()))->streamReply($conversation) as $delta) {
-                    $partial .= $delta;
                     $frame(json_encode(['delta' => $delta], JSON_THROW_ON_ERROR));
-
-                    if (connection_aborted() !== 0) {
-                        $aborted = true;
-                        break;
-                    }
-                }
-
-                if ($aborted) {
-                    // Breaking the loop abandons the agent generator before its
-                    // own persist runs, so record a defined turn here. Keep what
-                    // was already streamed (don't discard or contradict it); only
-                    // fall back to a generic notice when nothing was produced.
-                    CoachMessage::query()->create([
-                        'coach_conversation_id' => $conversation->id,
-                        'role' => 'assistant',
-                        'content' => $partial !== ''
-                            ? $partial
-                            : __('The reply was interrupted — please ask again.'),
-                    ]);
-
-                    return;
                 }
 
                 $frame('{}', 'done');
