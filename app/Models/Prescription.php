@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\PrescriptionParseSourceEnum;
 use App\Enums\PrescriptionStatusEnum;
 use Database\Factories\PrescriptionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'path',
     'mime',
     'status',
+    'parse_source',
     'parsed_json',
     'error',
 ])]
@@ -32,8 +34,18 @@ class Prescription extends Model
     {
         return [
             'status' => PrescriptionStatusEnum::class,
+            'parse_source' => PrescriptionParseSourceEnum::class,
             'parsed_json' => 'array',
         ];
+    }
+
+    /**
+     * Whether this prescription has an uploaded source file. QR scans carry no
+     * file, so the absence of a path is meaningful rather than an error.
+     */
+    public function hasStoredFile(): bool
+    {
+        return filled($this->path);
     }
 
     /**
