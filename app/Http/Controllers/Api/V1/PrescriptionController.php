@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Prescriptions\ParsePrescriptionMedications;
+use App\Enums\PrescriptionParseSourceEnum;
 use App\Enums\PrescriptionStatusEnum;
 use App\Http\Requests\Api\V1\ConfirmPrescriptionRequest;
+use App\Http\Requests\Api\V1\ScanPrescriptionRequest;
 use App\Http\Requests\Api\V1\StorePrescriptionRequest;
 use App\Http\Resources\Api\V1\PrescriptionResource;
 use App\Models\Medication;
 use App\Models\Prescription;
+use App\Services\Prescriptions\SpmsReceitaParser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -20,7 +23,10 @@ use Illuminate\Support\Str;
 
 final class PrescriptionController
 {
-    public function __construct(private readonly ParsePrescriptionMedications $parser) {}
+    public function __construct(
+        private readonly ParsePrescriptionMedications $parser,
+        private readonly SpmsReceitaParser $receitaParser,
+    ) {}
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -56,6 +62,7 @@ final class PrescriptionController
             'path' => $path,
             'mime' => $file->getMimeType(),
             'status' => PrescriptionStatusEnum::Pending->value,
+            'parse_source' => PrescriptionParseSourceEnum::Ai->value,
         ])->save();
 
         try {
@@ -95,6 +102,66 @@ final class PrescriptionController
              * immediately rather than lingering on ephemeral container storage.
              */
             Storage::disk('local')->delete($path);
+        }
+
+        return PrescriptionResource::make($prescription->refresh())
+            ->response()
+            ->setStatusCode(JsonResponse::HTTP_CREATED);
+    }
+
+    /**
+     * Deterministic intake: the client scans the receita's QR code(s) and POSTs
+     * the raw payloads. The server decodes them (no AI, no API key) into the
+     * same reviewable item shape as the upload path. No file is ever stored, and
+     * the patient-identifying fields the QR also carries are dropped at decode.
+     */
+    public function scan(ScanPrescriptionRequest $request): JsonResponse
+    {
+        $prescription = new Prescription;
+        $prescription->forceFill([
+            'user_id' => $request->user()->id,
+            'original_filename' => 'receita-qr-scan',
+            'path' => null,
+            'mime' => null,
+            'status' => PrescriptionStatusEnum::Pending->value,
+            'parse_source' => PrescriptionParseSourceEnum::QrCode->value,
+        ])->save();
+
+        try {
+            /** @var list<string> $payloads */
+            $payloads = $request->validated(ScanPrescriptionRequest::QR_PAYLOADS);
+            $rxNumber = $request->validated(ScanPrescriptionRequest::RX_NUMBER);
+
+            $receita = $this->receitaParser->parse($payloads, $rxNumber);
+
+            if ($receita->hasLines()) {
+                $prescription->forceFill([
+                    'status' => PrescriptionStatusEnum::Parsed->value,
+                    'parsed_json' => $receita->toReviewItems(),
+                ])->save();
+            } else {
+                $prescription->forceFill([
+                    'status' => PrescriptionStatusEnum::Failed->value,
+                    'error' => 'no_lines',
+                    'parsed_json' => [],
+                ])->save();
+            }
+        } catch (\Throwable $exception) {
+            $prescription->forceFill([
+                'status' => PrescriptionStatusEnum::Failed->value,
+                'error' => 'parse_failed',
+                'parsed_json' => [],
+            ])->save();
+
+            /*
+             * Log only the exception class and identifiers — never the payloads
+             * or the message, either of which could carry decoded PHI fragments.
+             */
+            Log::warning('prescription.scan_failed', [
+                'user_id' => $request->user()->id,
+                'prescription_id' => $prescription->id,
+                'exception' => $exception::class,
+            ]);
         }
 
         return PrescriptionResource::make($prescription->refresh())

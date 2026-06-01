@@ -24,6 +24,7 @@ class PrescriptionResource extends JsonResource
             'original_filename' => $this->original_filename,
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
+            'parse_source' => $this->parse_source?->value,
             'mime' => $this->mime,
             'items' => $this->normalizedItems(),
             /*
@@ -37,20 +38,41 @@ class PrescriptionResource extends JsonResource
     }
 
     /**
-     * @return list<array{name: string, dci: string, dose: string, form: string, posology: string}>
+     * @return list<array<string, mixed>>
      */
     private function normalizedItems(): array
     {
         $raw = is_array($this->parsed_json) ? $this->parsed_json : [];
 
         return array_values(array_map(
-            static fn (array $item): array => [
-                'name' => (string) ($item['name'] ?? ''),
-                'dci' => (string) ($item['dci'] ?? ''),
-                'dose' => (string) ($item['dose'] ?? ''),
-                'form' => (string) ($item['form'] ?? ''),
-                'posology' => (string) ($item['posology'] ?? ''),
-            ],
+            static function (array $item): array {
+                $normalized = [
+                    'name' => (string) ($item['name'] ?? ''),
+                    'dci' => (string) ($item['dci'] ?? ''),
+                    'dose' => (string) ($item['dose'] ?? ''),
+                    'form' => (string) ($item['form'] ?? ''),
+                    'posology' => (string) ($item['posology'] ?? ''),
+                ];
+
+                /*
+                 * Deterministic QR lines ride additive keys the AI path never
+                 * sets — exposed only when present so the existing item shape
+                 * (and its clients) stay backward compatible.
+                 */
+                foreach (['product_code', 'quantity', 'medication_name_source'] as $extra) {
+                    if (array_key_exists($extra, $item)) {
+                        $normalized[$extra] = (string) ($item[$extra] ?? '');
+                    }
+                }
+
+                if (array_key_exists('validity_date', $item)) {
+                    $normalized['validity_date'] = $item['validity_date'] !== null
+                        ? (string) $item['validity_date']
+                        : null;
+                }
+
+                return $normalized;
+            },
             array_filter($raw, 'is_array'),
         ));
     }
@@ -61,7 +83,11 @@ class PrescriptionResource extends JsonResource
             return null;
         }
 
-        return $this->error === 'no_api_key' ? 'no_api_key' : 'parse_failed';
+        return match ($this->error) {
+            'no_api_key' => 'no_api_key',
+            'no_lines' => 'no_lines',
+            default => 'parse_failed',
+        };
     }
 
     /**
@@ -72,6 +98,7 @@ class PrescriptionResource extends JsonResource
     {
         return match (true) {
             $this->status === PrescriptionStatusEnum::Failed && $this->error === 'no_api_key' => __('AI parsing is unavailable (no API key configured). You can still add medications manually.'),
+            $this->status === PrescriptionStatusEnum::Failed && $this->error === 'no_lines' => __('No medications could be read from this scan. Try again or add them manually.'),
             $this->status === PrescriptionStatusEnum::Failed => __('Could not parse this prescription.'),
             $this->status === PrescriptionStatusEnum::Parsed && $this->normalizedItems() === [] => __('No medications could be read from this file. Try a clearer scan or add them manually.'),
             default => null,

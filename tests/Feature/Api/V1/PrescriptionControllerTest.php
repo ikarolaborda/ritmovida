@@ -33,7 +33,123 @@ final class PrescriptionControllerTest extends TestCase
     {
         $this->getJson('/api/v1/prescriptions')->assertUnauthorized();
         $this->postJson('/api/v1/prescriptions', [])->assertUnauthorized();
+        $this->postJson('/api/v1/prescriptions/scan', [])->assertUnauthorized();
         $this->postJson('/api/v1/prescriptions/1/confirm', [])->assertUnauthorized();
+    }
+
+    /**
+     * Build a receita QR payload the way an SNS "Guia de Tratamento" prints it:
+     * gzip then base64. Values are entirely synthetic — no real PHI.
+     */
+    private function receitaPayload(string $pipeText): string
+    {
+        return base64_encode(gzencode($pipeText));
+    }
+
+    #[Test]
+    public function it_scans_receita_qr_payloads_into_reviewable_items(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $pipe = implode("\n", [
+            'VER|1.3|',
+            'CRC|2011000083567904900|RSP|12|2026-05-20|JANE PLACEHOLDER^^999888777|0|',
+            'LRC|1|LN|S|2026-11-20|2|^^08110278|1 comprimido, diário|',
+        ]);
+
+        $this->postJson('/api/v1/prescriptions/scan', [
+            'qr_payloads' => [$this->receitaPayload($pipe)],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'parsed')
+            ->assertJsonPath('data.parse_source', 'qr_code')
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.name', '')
+            ->assertJsonPath('data.items.0.posology', '1 comprimido, diário')
+            ->assertJsonPath('data.items.0.product_code', '08110278')
+            ->assertJsonPath('data.items.0.medication_name_source', 'qr_product_code');
+
+        $this->assertDatabaseHas('prescriptions', [
+            'user_id' => $user->id,
+            'status' => PrescriptionStatusEnum::Parsed->value,
+            'parse_source' => 'qr_code',
+        ]);
+    }
+
+    #[Test]
+    public function it_does_not_expose_patient_identity_in_a_scan_response(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $pipe = implode("\n", [
+            'CRC|2011000083567904900|RSP|12|2026-05-20|JANE PLACEHOLDER^^999888777|0|',
+            'LRC|1|LN|S|2026-11-20|2|^^08110278|1 comprimido, diário|',
+        ]);
+
+        $response = $this->postJson('/api/v1/prescriptions/scan', [
+            'qr_payloads' => [$this->receitaPayload($pipe)],
+        ])->assertCreated();
+
+        $body = $response->getContent();
+        $this->assertStringNotContainsString('JANE PLACEHOLDER', (string) $body);
+        $this->assertStringNotContainsString('999888777', (string) $body);
+    }
+
+    #[Test]
+    public function it_returns_a_no_lines_failure_when_a_scan_has_no_medication_lines(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $pipe = implode("\n", [
+            'VER|1.3|',
+            'CRC|2011000083567904900|RSP|12|2026-05-20|JANE PLACEHOLDER^^999888777|0|',
+            'DIP|',
+        ]);
+
+        $this->postJson('/api/v1/prescriptions/scan', [
+            'qr_payloads' => [$this->receitaPayload($pipe)],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.error', 'no_lines')
+            ->assertJsonCount(0, 'data.items');
+    }
+
+    #[Test]
+    public function it_rejects_a_scan_with_no_payloads(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/v1/prescriptions/scan', ['qr_payloads' => []])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('qr_payloads');
+    }
+
+    #[Test]
+    public function it_lists_a_file_less_scan_prescription_without_a_path(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        Prescription::factory()->for($user)->create([
+            'original_filename' => 'receita-qr-scan',
+            'path' => null,
+            'mime' => null,
+            'parse_source' => 'qr_code',
+            'status' => PrescriptionStatusEnum::Parsed->value,
+        ]);
+
+        $response = $this->getJson('/api/v1/prescriptions')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.parse_source', 'qr_code')
+            ->assertJsonPath('data.0.original_filename', 'receita-qr-scan');
+
+        $this->assertArrayNotHasKey('path', $response->json('data.0'));
     }
 
     #[Test]
