@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\AppStore\AppStoreJwsVerifier;
+use App\Services\AppStore\OpenSslAppStoreJwsVerifier;
 use App\Services\Auth\AppleIdentityVerifier;
 use App\Services\Auth\FirebaseAppleIdentityVerifier;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +24,40 @@ class AppServiceProvider extends ServiceProvider
                 ])),
             ),
         );
+
+        $this->app->bind(
+            AppStoreJwsVerifier::class,
+            fn (): OpenSslAppStoreJwsVerifier => new OpenSslAppStoreJwsVerifier(
+                $this->trustedAppleRootCertificates(),
+            ),
+        );
+    }
+
+    /**
+     * Resolve the configured Apple Root CA PEM(s) from inline config or a file path.
+     *
+     * @return list<string>
+     */
+    private function trustedAppleRootCertificates(): array
+    {
+        $inline = (string) config('heartbeat.subscriptions.apple_root_ca');
+        $path = (string) config('heartbeat.subscriptions.apple_root_ca_path');
+
+        $certificates = [];
+
+        if ($inline !== '') {
+            $certificates[] = $inline;
+        }
+
+        if ($path !== '' && is_file($path)) {
+            $contents = file_get_contents($path);
+
+            if ($contents !== false) {
+                $certificates[] = $contents;
+            }
+        }
+
+        return $certificates;
     }
 
     /**

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password'])]
@@ -147,5 +148,27 @@ class User extends Authenticatable
     public function deviceTokens(): HasMany
     {
         return $this->hasMany(DeviceToken::class);
+    }
+
+    /**
+     * @return HasOne<Subscription, $this>
+     */
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)->latestOfMany();
+    }
+
+    /**
+     * The StoreKit2 appAccountToken the iOS client sends at purchase so Apple's signed payloads map
+     * back to this user. Generated once on first read; never an authentication credential.
+     */
+    public function appAccountToken(): string
+    {
+        if ($this->app_account_token === null) {
+            $this->app_account_token = (string) Str::uuid();
+            $this->save();
+        }
+
+        return $this->app_account_token;
     }
 }

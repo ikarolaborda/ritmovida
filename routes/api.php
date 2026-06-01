@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\TokenAbility;
+use App\Http\Controllers\Api\V1\Apple\AppStoreNotificationController;
 use App\Http\Controllers\Api\V1\Auth\AppleAuthController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
@@ -23,6 +24,8 @@ use App\Http\Controllers\Api\V1\PrescriptionController;
 use App\Http\Controllers\Api\V1\Profile\ShowProfileController;
 use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
+use App\Http\Controllers\Api\V1\Subscriptions\SubscriptionStatusController;
+use App\Http\Controllers\Api\V1\Subscriptions\VerifySubscriptionController;
 use App\Http\Controllers\Api\V1\WorkoutController;
 use App\Http\Controllers\Api\V1\WorkoutSuggestController;
 use App\Http\Controllers\Coach\StreamCoachReplyController;
@@ -35,6 +38,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('login', LoginController::class)->name('login');
         Route::post('apple', AppleAuthController::class)->name('apple');
     });
+
+    // App Store Server Notifications v2. Public — Apple posts it and the JWS signature is the
+    // authentication; the controller verifies the signature before trusting anything.
+    Route::post('apple/asn', AppStoreNotificationController::class)->name('apple.asn');
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::prefix('auth')->name('auth.')->group(function (): void {
@@ -62,14 +69,18 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         // AI meal estimate (review-then-save; nothing persisted here). Declared before the
         // meals resource so the literal segment can't be captured by a resource param.
-        Route::post('meals/estimate', MealEstimateController::class)->name('meals.estimate');
+        Route::post('meals/estimate', MealEstimateController::class)
+            ->middleware('subscribed')
+            ->name('meals.estimate');
 
         Route::apiResource('meals', MealController::class)
             ->only(['index', 'store', 'update', 'destroy']);
 
         // Workout catalog + AI suggestion, declared before the workouts resource.
         Route::get('exercises', ExerciseController::class)->name('exercises.index');
-        Route::post('workouts/suggest', WorkoutSuggestController::class)->name('workouts.suggest');
+        Route::post('workouts/suggest', WorkoutSuggestController::class)
+            ->middleware('subscribed')
+            ->name('workouts.suggest');
 
         Route::apiResource('workouts', WorkoutController::class)
             ->only(['index', 'store', 'update', 'destroy']);
@@ -94,6 +105,13 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('device-tokens', [DeviceTokenController::class, 'store'])
             ->name('device-tokens.store');
 
+        // Server-authoritative Apple subscription state. The client submits its signed transaction;
+        // the server verifies it and recomputes entitlement (never trusts a client-posted status).
+        Route::prefix('subscriptions')->name('subscriptions.')->group(function (): void {
+            Route::post('verify', VerifySubscriptionController::class)->name('verify');
+            Route::get('status', SubscriptionStatusController::class)->name('status');
+        });
+
         Route::prefix('coach')->name('coach.')->group(function (): void {
             Route::get('conversations', [ConversationController::class, 'index'])
                 ->name('conversations.index');
@@ -102,9 +120,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             // route-bound conversation owner and reads only $request->user(),
             // so it works unchanged under Bearer (Sanctum) auth.
             Route::get('conversations/{conversation}/stream', StreamCoachReplyController::class)
+                ->middleware('subscribed')
                 ->name('conversations.stream');
 
             Route::post('messages', [MessageController::class, 'store'])
+                ->middleware('subscribed')
                 ->name('messages.store');
 
             Route::get('recommendations', [RecommendationController::class, 'index'])
