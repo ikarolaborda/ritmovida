@@ -117,6 +117,26 @@ final class AuthControllerTest extends TestCase
     }
 
     #[Test]
+    public function it_exposes_a_stable_app_account_token_via_me(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->assertNull($user->app_account_token);
+
+        $first = $this->getJson('/api/v1/auth/me')->assertOk();
+        $token = $first->json('data.app_account_token');
+
+        $this->assertNotNull($token);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $token);
+        $this->assertSame($token, $user->fresh()->app_account_token);
+
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.app_account_token', $token);
+    }
+
+    #[Test]
     public function logout_revokes_only_the_current_token(): void
     {
         $user = User::factory()->create();

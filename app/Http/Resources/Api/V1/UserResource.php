@@ -23,6 +23,8 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'email_verified_at' => $this->email_verified_at?->toIso8601String(),
+            /* Server-generated StoreKit2 correlation id; not an auth secret, never client-writable. Null until first minted (see MeController). */
+            'app_account_token' => $this->app_account_token,
             'profile' => $this->whenLoaded('profile', fn () => $this->profile === null ? null : [
                 'sex' => $this->profile->sex?->value,
                 'dob' => $this->profile->dob?->toDateString(),
