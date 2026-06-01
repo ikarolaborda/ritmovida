@@ -101,4 +101,47 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Subscriptions (Apple StoreKit2 — AI is a paid feature)
+    |--------------------------------------------------------------------------
+    |
+    | `enforce` is the safety switch: it stays FALSE until App Store Connect
+    | products exist and a real sandbox purchase has granted entitlement on a
+    | device. While false the gating middleware is inert. `grandfather_before`
+    | grants permanent access to users created on/before that timestamp so an
+    | enforcement flip can never lock out the existing base. Apple-signed data
+    | (App Store Server API / Server Notifications v2) is the SOLE authority;
+    | client-posted entitlement is never trusted.
+    |
+    */
+
+    'subscriptions' => [
+        'enforce' => (bool) env('SUBSCRIPTIONS_ENFORCE', false),
+        'grandfather_before' => env('SUBSCRIPTIONS_GRANDFATHER_BEFORE'),
+        'entitlement' => 'ai',
+        'products' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env(
+                'SUBSCRIPTION_PRODUCT_IDS',
+                'aerolambda.tech.heartbeatapp.pro.monthly,aerolambda.tech.heartbeatapp.pro.yearly'
+            ))
+        ))),
+
+        // Apple Root CA G3, used to anchor the x5c chain on every signed payload. Provide inline
+        // PEM (preferred managed secret) or by path (dev). No root configured => verification fails
+        // closed (which is harmless while `enforce` is false).
+        'apple_root_ca' => env('APPLE_ROOT_CA'),
+        'apple_root_ca_path' => env('APPLE_ROOT_CA_PATH'),
+
+        // Outbound App Store Server API (.p8) credentials. Config only this phase; the status-refresh
+        // client is deferred — verify + the webhook already keep entitlement current.
+        'server_api' => [
+            'key_id' => env('APP_STORE_KEY_ID'),
+            'issuer_id' => env('APP_STORE_ISSUER_ID'),
+            'private_key' => env('APP_STORE_PRIVATE_KEY'),
+            'bundle_id' => env('APNS_BUNDLE_ID', 'aerolambda.tech.heartbeatapp'),
+        ],
+    ],
+
 ];
