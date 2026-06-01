@@ -53,6 +53,27 @@ final class ScaleReadingControllerTest extends TestCase
     }
 
     #[Test]
+    public function it_accepts_the_app_source_from_the_native_bluetooth_client(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user, ['scale-readings:write']);
+
+        $hex = bin2hex(pack('C13', 0x00, 0x22, 0xEA, 0x07, 0x05, 0x18, 0x0A, 0x1E, 0x00, 0xF4, 0x01, 0x98, 0x3A));
+
+        $this->postJson('/api/v1/scale-readings', [
+            'raw_hex' => $hex,
+            'source' => 'app',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.source', 'app');
+
+        $this->assertDatabaseHas('scale_readings', [
+            'user_id' => $user->id,
+            'source' => 'app',
+        ]);
+    }
+
+    #[Test]
     public function it_stores_a_reading_from_explicit_fields(): void
     {
         $user = User::factory()->create();

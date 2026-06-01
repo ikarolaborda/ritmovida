@@ -7,6 +7,7 @@ namespace App\Enums;
 enum ScaleSourceEnum: string
 {
     case WebBluetooth = 'web_bluetooth';
+    case App = 'app';
     case Sidecar = 'sidecar';
     case Manual = 'manual';
     case HealthKit = 'healthkit';
