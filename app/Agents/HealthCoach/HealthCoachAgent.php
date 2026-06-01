@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach;
 
+use App\Agents\HealthCoach\Tools\ForgetAboutUserTool;
 use App\Agents\HealthCoach\Tools\GetActiveGoalsTool;
 use App\Agents\HealthCoach\Tools\GetDailyLogsTool;
 use App\Agents\HealthCoach\Tools\GetMealSummaryTool;
@@ -11,10 +12,13 @@ use App\Agents\HealthCoach\Tools\GetMedicationsTool;
 use App\Agents\HealthCoach\Tools\GetRecentMeasurementsTool;
 use App\Agents\HealthCoach\Tools\GetWorkoutSummaryTool;
 use App\Agents\HealthCoach\Tools\LogRecommendationTool;
+use App\Agents\HealthCoach\Tools\RememberAboutUserTool;
 use App\Agents\HealthCoach\Tools\SearchWebTool;
 use App\Models\CoachConversation;
+use App\Models\CoachMemory;
 use App\Models\CoachMessage;
 use App\Models\User;
+use App\Services\Coach\CoachMemoryService;
 use Generator;
 use Illuminate\Support\Facades\File;
 use Prism\Prism\Facades\Prism;
@@ -130,6 +134,8 @@ final class HealthCoachAgent
             (new GetActiveGoalsTool($this->user))(),
             (new GetMedicationsTool($this->user))(),
             (new LogRecommendationTool($this->user))(),
+            (new RememberAboutUserTool($this->user))(),
+            (new ForgetAboutUserTool($this->user))(),
         ];
     }
 
@@ -152,7 +158,30 @@ final class HealthCoachAgent
             ->map(fn ($value, string $label): string => "- {$label}: {$value}")
             ->implode("\n");
 
-        return $base."\n\n## User profile\n\n".($profileBlock !== '' ? $profileBlock : '- (profile not yet filled in — encourage them to do so on /profile)');
+        return $base
+            ."\n\n## User profile\n\n".($profileBlock !== '' ? $profileBlock : '- (profile not yet filled in — encourage them to do so on /profile)')
+            .$this->memoryBlock();
+    }
+
+    /**
+     * Long-term, cross-conversation memory of durable facts about this user. Bounded and recalled
+     * by salience/recency; labelled as possibly stale so the coach reconfirms anything important.
+     */
+    private function memoryBlock(): string
+    {
+        $memories = (new CoachMemoryService)->recallFor($this->user);
+
+        if ($memories->isEmpty()) {
+            return '';
+        }
+
+        $lines = $memories
+            ->map(fn (CoachMemory $memory): string => '- ['.$memory->kind->value.'] '.$memory->content)
+            ->implode("\n");
+
+        return "\n\n## What you remember about {$this->user->name}\n\n"
+            ."(Long-term notes from past conversations — use if still true; reconfirm anything medically or behaviourally important, and call `forget_about_user` if the user says it has changed.)\n\n"
+            .$lines;
     }
 
     /**

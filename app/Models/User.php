@@ -159,6 +159,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<CoachMemory, $this>
+     */
+    public function coachMemories(): HasMany
+    {
+        return $this->hasMany(CoachMemory::class);
+    }
+
+    /**
      * The StoreKit2 appAccountToken the iOS client sends at purchase so Apple's signed payloads map
      * back to this user. Generated once on first read; never an authentication credential.
      */

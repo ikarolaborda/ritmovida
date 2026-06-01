@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Coach\CoachMemoryController;
 use App\Http\Controllers\Api\V1\Coach\ConversationController;
 use App\Http\Controllers\Api\V1\Coach\MessageController;
 use App\Http\Controllers\Api\V1\Coach\RecommendationController;
@@ -129,6 +130,13 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
             Route::get('recommendations', [RecommendationController::class, 'index'])
                 ->name('recommendations.index');
+
+            // What the coach remembers about the user, and the ability to erase it (transparency
+            // + privacy). Not AI-gated: managing your own memory is always allowed.
+            Route::get('memories', [CoachMemoryController::class, 'index'])
+                ->name('memories.index');
+            Route::delete('memories/{coachMemory}', [CoachMemoryController::class, 'destroy'])
+                ->name('memories.destroy');
         });
     });
 });
