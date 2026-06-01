@@ -56,6 +56,13 @@ final class StreamCoachReplyControllerTest extends TestCase
             ->first();
         $this->assertNotNull($assistant);
         $this->assertStringContainsString('water', $assistant->content);
+
+        // Persistence is the agent's responsibility alone; the controller must
+        // not independently save a second assistant turn.
+        $this->assertSame(1, CoachMessage::query()
+            ->where('coach_conversation_id', $conversation->id)
+            ->where('role', 'assistant')
+            ->count());
     }
 
     #[Test]
