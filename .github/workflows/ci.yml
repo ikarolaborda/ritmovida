@@ -18,8 +18,12 @@ jobs:
   test:
     name: Tests & Pint
     runs-on: ubuntu-latest
+    # Force JS actions onto Node24 ahead of GitHub's 2026-06-16 default flip, so
+    # actions with no Node24-major yet (shivammathur/setup-php@v2) stop warning.
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -29,7 +33,7 @@ jobs:
           coverage: none
 
       - name: Cache Composer packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: vendor
           key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}

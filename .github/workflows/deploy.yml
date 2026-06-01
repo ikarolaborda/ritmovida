@@ -32,8 +32,12 @@ jobs:
   deploy:
     name: Build, migrate-first, roll
     runs-on: ubuntu-latest
+    # azure/login@v2 has no Node24 major yet (Azure/login#577); force JS actions
+    # onto Node24 now so it stops warning ahead of GitHub's 2026-06-16 default flip.
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Azure login (OIDC, secretless)
         uses: azure/login@v2
