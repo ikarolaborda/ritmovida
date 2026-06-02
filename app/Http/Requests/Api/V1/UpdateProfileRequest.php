@@ -23,6 +23,8 @@ class UpdateProfileRequest extends FormRequest
 
     public const string TARGET_CALORIES_KCAL = 'target_calories_kcal';
 
+    public const string LOCALE = 'locale';
+
     public function authorize(): bool
     {
         return $this->user() !== null;
@@ -40,6 +42,7 @@ class UpdateProfileRequest extends FormRequest
             self::ACTIVITY_LEVEL => ['nullable', Rule::enum(ActivityLevelEnum::class)],
             self::TARGET_WEIGHT_G => ['nullable', 'integer', 'between:20000,400000'],
             self::TARGET_CALORIES_KCAL => ['nullable', 'integer', 'between:800,8000'],
+            self::LOCALE => ['sometimes', 'nullable', Rule::in(array_keys(config('heartbeat.locales')))],
         ];
     }
 }

@@ -18,6 +18,12 @@ final class UpdateProfileController
         $user = $request->user();
         $data = $request->validated();
 
+        // Only touch the locale when the client sent it (sometimes-validated), so a profile update
+        // that omits it never wipes the user's chosen language.
+        if (array_key_exists(UpdateProfileRequest::LOCALE, $data)) {
+            $user->forceFill(['locale' => $data[UpdateProfileRequest::LOCALE]])->save();
+        }
+
         Profile::query()->updateOrCreate(
             ['user_id' => $user->id],
             [

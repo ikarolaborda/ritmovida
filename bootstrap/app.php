@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveSubscription;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,6 +20,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // forwarded headers so the app sees the real client IP and https scheme — otherwise generated
         // URLs, redirects, and secure cookies break.
         $middleware->trustProxies(at: '*');
+
+        // Applies the authenticated user's chosen locale per request. Appended to the web group so it
+        // runs after the session starts and the user resolves; falls through to APP_LOCALE otherwise.
+        $middleware->web(append: [
+            SetLocale::class,
+        ]);
 
         $middleware->alias([
             'abilities' => CheckAbilities::class,

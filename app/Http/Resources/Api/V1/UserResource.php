@@ -22,6 +22,8 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            /* The user's chosen locale, or null to follow the app default — clients distinguish the two. */
+            'locale' => $this->locale,
             'email_verified_at' => $this->email_verified_at?->toIso8601String(),
             /* Server-generated StoreKit2 correlation id; not an auth secret, never client-writable. Null until first minted (see MeController). */
             'app_account_token' => $this->app_account_token,
