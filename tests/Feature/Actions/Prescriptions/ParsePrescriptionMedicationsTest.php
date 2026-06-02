@@ -61,4 +61,23 @@ final class ParsePrescriptionMedicationsTest extends TestCase
 
         $this->assertSame('amoxicillin, clavulanic acid', $result[0]['dci']);
     }
+
+    #[Test]
+    public function it_maps_the_app_locale_to_a_language_label(): void
+    {
+        $action = app(ParsePrescriptionMedications::class);
+
+        $this->assertSame('Brazilian Portuguese (pt-BR)', $action->languageLabel('pt_BR'));
+        $this->assertSame('English', $action->languageLabel('en'));
+        $this->assertSame('fr', $action->languageLabel('fr'));
+    }
+
+    #[Test]
+    public function it_instructs_the_ai_to_write_localizable_fields_in_the_app_language(): void
+    {
+        $prompt = app(ParsePrescriptionMedications::class)->prompt('Brazilian Portuguese (pt-BR)');
+
+        $this->assertStringContainsString('Brazilian Portuguese (pt-BR)', $prompt);
+        $this->assertStringContainsString('keep the medication name exactly as printed', $prompt);
+    }
 }
