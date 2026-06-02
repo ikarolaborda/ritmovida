@@ -167,7 +167,9 @@ new class extends Component
             <flux:table.rows>
                 @foreach ($medications as $medication)
                     <flux:table.row :key="$medication->id">
-                        <flux:table.cell variant="strong">{{ $medication->name }}</flux:table.cell>
+                        <flux:table.cell variant="strong">
+                            <span class="block max-w-[14rem] truncate sm:max-w-xs" title="{{ $medication->name }}">{{ $medication->name }}</span>
+                        </flux:table.cell>
                         <flux:table.cell>{{ $medication->category->label() }}</flux:table.cell>
                         <flux:table.cell>{{ $medication->dose ?? '—' }}</flux:table.cell>
                         <flux:table.cell>{{ $medication->posology ?? '—' }}</flux:table.cell>
