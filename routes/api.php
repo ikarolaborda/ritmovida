@@ -105,6 +105,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->name('prescriptions.scan');
         Route::post('prescriptions/{prescription}/confirm', [PrescriptionController::class, 'confirm'])
             ->name('prescriptions.confirm');
+        Route::delete('prescriptions/{prescription}', [PrescriptionController::class, 'destroy'])
+            ->name('prescriptions.destroy');
 
         Route::post('device-tokens', [DeviceTokenController::class, 'store'])
             ->name('device-tokens.store');

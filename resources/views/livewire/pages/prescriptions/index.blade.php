@@ -39,6 +39,15 @@ new class extends Component
 
         $this->reset(['items', 'parseError']);
 
+        $originalName = $this->file->getClientOriginalName();
+
+        if (Prescription::query()->unprocessedDuplicateToday(auth()->id(), $originalName)->exists()) {
+            $this->parseError = __('You already uploaded this file today and it hasn\'t been imported yet. Delete the previous upload or finish reviewing it before uploading again.');
+            $this->reset('file');
+
+            return;
+        }
+
         $extension = $this->file->getClientOriginalExtension();
         $path = $this->file->storeAs(
             'prescriptions/'.auth()->id(),
@@ -48,7 +57,7 @@ new class extends Component
 
         $prescription = Prescription::query()->create([
             'user_id' => auth()->id(),
-            'original_filename' => $this->file->getClientOriginalName(),
+            'original_filename' => $originalName,
             'path' => $path,
             'mime' => $this->file->getMimeType(),
             'status' => PrescriptionStatusEnum::Pending->value,
@@ -144,6 +153,20 @@ new class extends Component
     }
 
     /**
+     * Remove an upload record. Owner-scoped; only the prescription row is deleted — medications
+     * already imported from it stay, since they are independent rows created at confirm time.
+     */
+    public function deletePrescription(int $id): void
+    {
+        Prescription::query()
+            ->where('user_id', auth()->id())
+            ->whereKey($id)
+            ->delete();
+
+        unset($this->prescriptions);
+    }
+
+    /**
      * @return Collection<int, Prescription>
      */
     #[Computed]
@@ -219,6 +242,7 @@ new class extends Component
                     <flux:table.column>{{ __('File') }}</flux:table.column>
                     <flux:table.column>{{ __('Uploaded') }}</flux:table.column>
                     <flux:table.column>{{ __('Status') }}</flux:table.column>
+                    <flux:table.column />
                 </flux:table.columns>
                 <flux:table.rows>
                     @foreach ($this->prescriptions as $prescription)
@@ -226,6 +250,15 @@ new class extends Component
                             <flux:table.cell>{{ $prescription->original_filename }}</flux:table.cell>
                             <flux:table.cell>{{ $prescription->created_at->format('M j, Y H:i') }}</flux:table.cell>
                             <flux:table.cell>{{ $prescription->status->label() }}</flux:table.cell>
+                            <flux:table.cell>
+                                <flux:button
+                                    wire:click="deletePrescription({{ $prescription->id }})"
+                                    wire:confirm="{{ __('Delete this upload? Medications you already imported from it are kept.') }}"
+                                    variant="ghost"
+                                    size="sm"
+                                    icon="trash"
+                                />
+                            </flux:table.cell>
                         </flux:table.row>
                     @endforeach
                 </flux:table.rows>

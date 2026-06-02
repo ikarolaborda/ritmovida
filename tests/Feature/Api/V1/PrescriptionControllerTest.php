@@ -498,4 +498,43 @@ final class PrescriptionControllerTest extends TestCase
 
         $this->assertArrayNotHasKey('path', $response->json('data.0'));
     }
+
+    #[Test]
+    public function it_rejects_a_duplicate_same_day_upload_with_409(): void
+    {
+        $user = User::factory()->create();
+        Prescription::factory()->for($user)->create(['original_filename' => 'guia.pdf', 'status' => 'parsed']);
+        Sanctum::actingAs($user);
+
+        $this->post('/api/v1/prescriptions', [
+            'file' => UploadedFile::fake()->create('guia.pdf', 120, 'application/pdf'),
+        ])
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'duplicate_pending');
+
+        $this->assertDatabaseCount('prescriptions', 1);
+    }
+
+    #[Test]
+    public function it_deletes_a_prescription_for_the_owner(): void
+    {
+        $user = User::factory()->create();
+        $prescription = Prescription::factory()->for($user)->create();
+        Sanctum::actingAs($user);
+
+        $this->deleteJson('/api/v1/prescriptions/'.$prescription->id)->assertNoContent();
+
+        $this->assertDatabaseMissing('prescriptions', ['id' => $prescription->id]);
+    }
+
+    #[Test]
+    public function it_does_not_delete_another_users_prescription(): void
+    {
+        $prescription = Prescription::factory()->for(User::factory())->create();
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->deleteJson('/api/v1/prescriptions/'.$prescription->id)->assertNotFound();
+
+        $this->assertDatabaseHas('prescriptions', ['id' => $prescription->id]);
+    }
 }
