@@ -120,6 +120,13 @@ return [
         'enforce' => (bool) env('SUBSCRIPTIONS_ENFORCE', false),
         'grandfather_before' => env('SUBSCRIPTIONS_GRANDFATHER_BEFORE'),
         'entitlement' => 'ai',
+
+        // Free-tier monthly limits per quota pool. Meal + workout estimates share `estimations`;
+        // the coach has its own `coach_messages` pool. Entitled users bypass these entirely.
+        'free' => [
+            'estimations_limit' => (int) env('AI_FREE_ESTIMATIONS_LIMIT', 10),
+            'coach_messages_limit' => (int) env('AI_FREE_COACH_MESSAGES_LIMIT', 15),
+        ],
         'products' => array_values(array_filter(array_map(
             'trim',
             explode(',', (string) env(

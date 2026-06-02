@@ -2,8 +2,10 @@
 
 use App\Actions\Workouts\LogWorkout;
 use App\Actions\Workouts\SuggestWorkout;
+use App\Enums\AiFeatureEnum;
 use App\Models\Exercise;
 use App\Models\Workout;
+use App\Services\Ai\EnsureAiQuota;
 use App\Services\Health\WorkoutCalorieCalculator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -74,6 +76,14 @@ new class extends Component
             return;
         }
 
+        $quota = app(EnsureAiQuota::class);
+
+        if ($quota->evaluate(auth()->user(), AiFeatureEnum::WorkoutSuggest)->shouldBlock()) {
+            $this->suggestError = __('You\'ve reached your free AI limit for this month. Upgrade to Pro for unlimited AI.');
+
+            return;
+        }
+
         try {
             $suggested = app(SuggestWorkout::class)->execute($this->focus);
 
@@ -82,6 +92,8 @@ new class extends Component
 
                 return;
             }
+
+            $quota->recordInput(auth()->user(), AiFeatureEnum::WorkoutSuggest, $this->focus);
 
             foreach ($suggested as $item) {
                 $this->rows[] = [

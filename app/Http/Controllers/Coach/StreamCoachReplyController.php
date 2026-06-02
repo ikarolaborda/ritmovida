@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Coach;
 
 use App\Agents\HealthCoach\HealthCoachAgent;
+use App\Enums\AiFeatureEnum;
 use App\Models\CoachConversation;
 use App\Models\CoachMessage;
+use App\Services\Ai\EnsureAiQuota;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -24,9 +28,20 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final class StreamCoachReplyController
 {
-    public function __invoke(Request $request, CoachConversation $conversation): StreamedResponse
+    public function __construct(private readonly EnsureAiQuota $quota) {}
+
+    public function __invoke(Request $request, CoachConversation $conversation): Response
     {
         abort_unless($conversation->user_id === $request->user()->id, 403);
+
+        // The free-tier check runs before the stream commits: once a 200 text/event-stream is sent
+        // it can't be turned into a 429, so this is the only place blocking can happen. Fails open
+        // (shouldBlock is false while enforcement is OFF), so the rollout never locks anyone out.
+        $decision = $this->quota->evaluate($request->user(), AiFeatureEnum::CoachMessage);
+
+        if ($decision->shouldBlock()) {
+            return response()->json($decision->toArray(), JsonResponse::HTTP_TOO_MANY_REQUESTS);
+        }
 
         return response()->stream(function () use ($request, $conversation): void {
             @set_time_limit(130);
@@ -59,6 +74,9 @@ final class StreamCoachReplyController
                 return;
             }
 
+            $generated = false;
+            $turnId = null;
+
             try {
                 // Only generate when the latest turn is an unanswered user
                 // message (prevents a duplicate reply on retry/reopen). Query
@@ -74,6 +92,10 @@ final class StreamCoachReplyController
                     return;
                 }
 
+                // Key the usage record to the user turn being answered, so a reconnect/retry of the
+                // same turn meters once while each new question meters anew.
+                $turnId = $last->id;
+
                 // A client disconnect mid-stream is a transport concern only.
                 // ignore_user_abort keeps the worker alive so the generator runs
                 // to completion and HealthCoachAgent::streamReply persists the
@@ -83,6 +105,10 @@ final class StreamCoachReplyController
                 foreach ((new HealthCoachAgent($request->user()))->streamReply($conversation) as $delta) {
                     $frame(json_encode(['delta' => $delta], JSON_THROW_ON_ERROR));
                 }
+
+                // Generation finished cleanly — only now is this a metered, successful turn. The
+                // catch path (provider error) leaves this false, so a failed call is never charged.
+                $generated = true;
 
                 $frame('{}', 'done');
             } catch (\Throwable $exception) {
@@ -101,6 +127,11 @@ final class StreamCoachReplyController
                 $frame(json_encode(['message' => __('I couldn\'t reach the coach service.')], JSON_THROW_ON_ERROR), 'error');
             } finally {
                 $lock->release();
+
+                // Metering is isolated so a persistence hiccup can never corrupt a delivered stream.
+                if ($generated && $turnId !== null) {
+                    $this->quota->recordTurn($request->user(), AiFeatureEnum::CoachMessage, $turnId);
+                }
             }
         }, 200, [
             'Content-Type' => 'text/event-stream',
