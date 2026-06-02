@@ -79,4 +79,17 @@ final class MedicationsIndexTest extends TestCase
 
         Volt::test('pages.medications.index')->call('delete', $medication->id);
     }
+
+    #[Test]
+    public function it_truncates_a_long_medication_name_and_keeps_the_full_name_in_a_tooltip(): void
+    {
+        $user = User::factory()->create();
+        $longName = 'SAW PALMETTO 160 MG PYGEUM AFRICANUM 50 MG RESVERATROL 90 CAPSULAS';
+        Medication::factory()->for($user)->create(['name' => $longName]);
+        $this->actingAs($user);
+
+        Volt::test('pages.medications.index')
+            ->assertSeeHtml('truncate')
+            ->assertSeeHtml('title="'.$longName.'"');
+    }
 }
