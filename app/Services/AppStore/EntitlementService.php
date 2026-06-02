@@ -99,7 +99,7 @@ final class EntitlementService
 
     public function hasActiveEntitlement(User $user): bool
     {
-        $subscription = $user->subscription()->first();
+        $subscription = $user->appleSubscription()->first();
 
         if ($subscription === null) {
             return false;

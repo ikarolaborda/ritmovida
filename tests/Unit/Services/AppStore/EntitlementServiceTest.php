@@ -76,7 +76,7 @@ final class EntitlementServiceTest extends TestCase
             ]),
         );
 
-        $this->assertSame(SubscriptionStatusEnum::Active, $user->subscription()->first()->status);
+        $this->assertSame(SubscriptionStatusEnum::Active, $user->appleSubscription()->first()->status);
     }
 
     #[Test]
@@ -106,14 +106,14 @@ final class EntitlementServiceTest extends TestCase
             $this->notification('DID_FAIL_TO_RENEW', CarbonImmutable::now()->subDays(2), 'GRACE_PERIOD'),
             $this->transaction(['originalTransactionId' => $original, 'signedDate' => CarbonImmutable::now()->subDays(2)]),
         );
-        $this->assertSame(SubscriptionStatusEnum::InGrace, $user->subscription()->first()->status);
+        $this->assertSame(SubscriptionStatusEnum::InGrace, $user->appleSubscription()->first()->status);
         $this->assertTrue($this->service->hasActiveEntitlement($user));
 
         $this->service->applyNotification(
             $this->notification('GRACE_PERIOD_EXPIRED', CarbonImmutable::now()->subDay()),
             $this->transaction(['originalTransactionId' => $original, 'signedDate' => CarbonImmutable::now()->subDay()]),
         );
-        $this->assertSame(SubscriptionStatusEnum::BillingRetry, $user->subscription()->first()->status);
+        $this->assertSame(SubscriptionStatusEnum::BillingRetry, $user->appleSubscription()->first()->status);
         $this->assertFalse($this->service->hasActiveEntitlement($user));
     }
 
@@ -135,7 +135,7 @@ final class EntitlementServiceTest extends TestCase
             ]),
         );
 
-        $this->assertSame(SubscriptionStatusEnum::Refunded, $user->subscription()->first()->status);
+        $this->assertSame(SubscriptionStatusEnum::Refunded, $user->appleSubscription()->first()->status);
         $this->assertFalse($this->service->hasActiveEntitlement($user));
     }
 

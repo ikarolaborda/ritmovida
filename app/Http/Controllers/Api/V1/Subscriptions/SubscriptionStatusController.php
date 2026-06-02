@@ -20,7 +20,7 @@ final class SubscriptionStatusController
         $user = $request->user();
 
         return response()->json([
-            'data' => $this->presentEntitlement($this->entitlements, $user, $user->subscription()->first()),
+            'data' => $this->presentEntitlement($this->entitlements, $user, $user->appleSubscription()->first()),
         ]);
     }
 }
