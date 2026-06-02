@@ -36,7 +36,7 @@ final class PrescriptionsIndexTest extends TestCase
 
         $component = Volt::test('pages.prescriptions.index')
             ->set('file', UploadedFile::fake()->createWithContent('guia.pdf', "%PDF-1.4\n%fake prescription content\n"))
-            ->call('upload')
+            ->call('parse')
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('prescriptions', [
@@ -66,7 +66,7 @@ final class PrescriptionsIndexTest extends TestCase
 
         Volt::test('pages.prescriptions.index')
             ->set('file', UploadedFile::fake()->create('guia.pdf', 120, 'application/pdf'))
-            ->call('upload')
+            ->call('parse')
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('prescriptions', [

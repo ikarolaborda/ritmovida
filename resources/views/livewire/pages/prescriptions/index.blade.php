@@ -31,7 +31,7 @@ new class extends Component
         return filled(config('prism.providers.openai.api_key'));
     }
 
-    public function upload(): void
+    public function parse(): void
     {
         $this->validate([
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:8192'],
@@ -164,12 +164,12 @@ new class extends Component
     </header>
 
     <flux:card class="space-y-4">
-        <form wire:submit="upload" class="space-y-4">
+        <form wire:submit="parse" class="space-y-4">
             <flux:input type="file" wire:model="file" :label="__('Prescription file (PDF or photo)')" accept=".pdf,.jpg,.jpeg,.png" />
             <div class="flex items-center gap-3">
-                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" wire:target="upload,file">
-                    <span wire:loading.remove wire:target="upload,file">{{ __('Upload & parse') }}</span>
-                    <span wire:loading wire:target="upload,file">{{ __('Reading…') }}</span>
+                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" wire:target="parse,file">
+                    <span wire:loading.remove wire:target="parse,file">{{ __('Upload & parse') }}</span>
+                    <span wire:loading wire:target="parse,file">{{ __('Reading…') }}</span>
                 </flux:button>
                 @unless ($this->aiAvailable)
                     <flux:text class="text-xs text-zinc-500">{{ __('AI parsing disabled — no API key configured.') }}</flux:text>
