@@ -20,6 +20,15 @@ return [
     'units' => env('HEARTBEAT_UNITS', 'metric'),
 
     /*
+     * Locales a user may choose, keyed by the app locale code => human label. Single source of truth
+     * for the SetLocale middleware allowlist, the profile selector, and locale validation.
+     */
+    'locales' => [
+        'pt_BR' => 'Português (Brasil)',
+        'en' => 'English',
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | AI Health Coach (Prism PHP)
     |--------------------------------------------------------------------------

@@ -29,10 +29,14 @@ new class extends Component
 
     public string $timezone = '';
 
+    public string $locale = '';
+
     public function mount(): void
     {
         $user = auth()->user();
         $profile = $user->profile;
+
+        $this->locale = $user->locale ?? config('app.locale');
 
         $this->name = $user->name;
         $this->email = $user->email;
@@ -86,6 +90,21 @@ new class extends Component
         app(RecalculateBodyComposition::class)->forUser($user);
 
         session()->flash('status', __('Profile updated.'));
+    }
+
+    /**
+     * Persist the chosen language and redirect (full request) so the SetLocale middleware re-applies
+     * it and the page renders in the new locale immediately.
+     */
+    public function updateLocale(): void
+    {
+        $data = $this->validate([
+            'locale' => ['required', Rule::in(array_keys(config('heartbeat.locales')))],
+        ]);
+
+        auth()->user()->forceFill(['locale' => $data['locale']])->save();
+
+        $this->redirect(route('profile.edit'));
     }
 
     public string $current_password = '';
@@ -161,6 +180,18 @@ new class extends Component
             </div>
 
             <flux:button variant="primary" type="submit">{{ __('Save changes') }}</flux:button>
+        </form>
+    </flux:card>
+
+    <flux:card>
+        <form wire:submit="updateLocale" class="space-y-5">
+            <flux:heading size="lg">{{ __('Language') }}</flux:heading>
+            <flux:select wire:model="locale" :label="__('Language')">
+                @foreach (config('heartbeat.locales') as $code => $label)
+                    <flux:select.option value="{{ $code }}">{{ $label }}</flux:select.option>
+                @endforeach
+            </flux:select>
+            <flux:button variant="primary" type="submit">{{ __('Save language') }}</flux:button>
         </form>
     </flux:card>
 
