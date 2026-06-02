@@ -35,17 +35,7 @@ class ParsePrescriptionMedications
         $response = Prism::structured()
             ->using($provider, $model)
             ->withSchema($this->schema())
-            ->withPrompt(
-                'This is a medical prescription (possibly a Portuguese SNS "Guia de Tratamento"). '
-                .'Extract every prescribed medication and keep each medication name exactly as printed. '
-                .'Do not add medications that are not on the document. For every extracted medication, also '
-                .'give its active substance (DCI / INN): infer it from the medication or brand name using '
-                .'well-established pharmaceutical knowledge even when the document does not print it, and for a '
-                .'fixed-dose combination list all active substances separated by commas. Leave a field empty '
-                .'only when you cannot read it, and prefer an empty dci over a guess for regional, ambiguous, '
-                .'compounded, or partially legible names. Do not invent values.',
-                [$media],
-            )
+            ->withPrompt($this->prompt($this->languageLabel(app()->getLocale())), [$media])
             ->asStructured();
 
         /** @var list<array<string, string>> $medications */
@@ -55,6 +45,34 @@ class ParsePrescriptionMedications
             $medications,
             static fn (array $m): bool => trim((string) ($m['name'] ?? '')) !== '',
         ));
+    }
+
+    /**
+     * The human-readable language the AI should write localizable fields in, derived from the app
+     * locale. The DCI ("Denominação Comum Internacional") is the localized common substance name, so
+     * a pt-BR user expects "Levotiroxina", not "Levothyroxine".
+     */
+    public function languageLabel(string $locale): string
+    {
+        return match ($locale) {
+            'pt_BR', 'pt-BR', 'pt' => 'Brazilian Portuguese (pt-BR)',
+            'en', 'en_US', 'en-US' => 'English',
+            default => $locale,
+        };
+    }
+
+    public function prompt(string $language): string
+    {
+        return 'This is a medical prescription (possibly a Portuguese SNS "Guia de Tratamento"). '
+            .'Extract every prescribed medication and keep each medication name exactly as printed. '
+            .'Do not add medications that are not on the document. For every extracted medication, also '
+            .'give its active substance (DCI / INN): infer it from the medication or brand name using '
+            .'well-established pharmaceutical knowledge even when the document does not print it, and for a '
+            .'fixed-dose combination list all active substances separated by commas. Leave a field empty '
+            .'only when you cannot read it, and prefer an empty dci over a guess for regional, ambiguous, '
+            .'compounded, or partially legible names. Do not invent values. '
+            .'Write the active substance (dci), dose, form, and posology in '.$language.'; '
+            .'keep the medication name exactly as printed.';
     }
 
     /**
