@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
+use Laravel\Paddle\Billable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password'])]
@@ -21,7 +22,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use Billable, HasApiTokens, HasFactory, Notifiable;
 
     /**
      * @return array<string, string>
@@ -158,9 +159,12 @@ class User extends Authenticatable
     }
 
     /**
+     * The Apple StoreKit2 subscription. Named `appleSubscription` (not `subscription`) so it does not
+     * clash with Cashier's Billable::subscription() now that Paddle web billing shares this model.
+     *
      * @return HasOne<Subscription, $this>
      */
-    public function subscription(): HasOne
+    public function appleSubscription(): HasOne
     {
         return $this->hasOne(Subscription::class)->latestOfMany();
     }

@@ -36,7 +36,7 @@ final class AppStoreNotificationControllerTest extends TestCase
             'signedPayload' => $this->signedNotification('DID_RENEW', $transaction),
         ])->assertOk();
 
-        $this->assertSame(SubscriptionStatusEnum::Active, $user->subscription()->first()->status);
+        $this->assertSame(SubscriptionStatusEnum::Active, $user->appleSubscription()->first()->status);
         $this->assertDatabaseCount('subscription_events', 1);
     }
 
