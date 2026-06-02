@@ -2,7 +2,9 @@
 
 use App\Actions\Meals\EstimateMealFromText;
 use App\Actions\Meals\LogMeal;
+use App\Enums\AiFeatureEnum;
 use App\Enums\MealTypeEnum;
+use App\Services\Ai\EnsureAiQuota;
 use App\Models\Meal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -47,6 +49,14 @@ new class extends Component
             return;
         }
 
+        $quota = app(EnsureAiQuota::class);
+
+        if ($quota->evaluate(auth()->user(), AiFeatureEnum::MealEstimate)->shouldBlock()) {
+            $this->estimateError = __('You\'ve reached your free AI limit for this month. Upgrade to Pro for unlimited AI.');
+
+            return;
+        }
+
         try {
             $estimated = app(EstimateMealFromText::class)->execute($this->description);
 
@@ -57,6 +67,7 @@ new class extends Component
             }
 
             $this->items = array_merge($this->items, $estimated);
+            $quota->recordInput(auth()->user(), AiFeatureEnum::MealEstimate, $this->description);
         } catch (\Throwable $exception) {
             $this->estimateError = __('Could not estimate this meal.');
 

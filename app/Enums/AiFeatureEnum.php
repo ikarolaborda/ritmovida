@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Enums;
+
+/**
+ * The metered AI surfaces. Several features can share one monthly free-tier quota: meal and workout
+ * estimates draw from a single "estimations" pool, while the coach has its own "coach_messages" pool.
+ * Pool membership is the unit the quota counts and limits against — never the individual feature.
+ */
+enum AiFeatureEnum: string
+{
+    case MealEstimate = 'meal_estimate';
+    case WorkoutSuggest = 'workout_suggest';
+    case CoachMessage = 'coach_message';
+
+    /**
+     * The quota pool this feature draws from. Features in the same pool share one monthly limit.
+     */
+    public function pool(): string
+    {
+        return match ($this) {
+            self::MealEstimate, self::WorkoutSuggest => 'estimations',
+            self::CoachMessage => 'coach_messages',
+        };
+    }
+
+    /**
+     * Every feature that shares this feature's pool — the set the period count spans.
+     *
+     * @return list<self>
+     */
+    public function poolFeatures(): array
+    {
+        return match ($this->pool()) {
+            'estimations' => [self::MealEstimate, self::WorkoutSuggest],
+            default => [self::CoachMessage],
+        };
+    }
+
+    /**
+     * The free-tier monthly limit for this feature's pool, from config.
+     */
+    public function freeLimit(): int
+    {
+        return (int) config('heartbeat.subscriptions.free.'.$this->pool().'_limit');
+    }
+}
