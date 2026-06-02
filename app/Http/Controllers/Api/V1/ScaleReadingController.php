@@ -60,6 +60,16 @@ final class ScaleReadingController
             source: $source,
         );
 
+        if ($reading === null) {
+            // Intermediate, non-stabilized scale frame — accepted off the wire
+            // but deliberately not persisted, so the BLE stream can't flood the
+            // timeline. The client keeps streaming until a stabilized frame.
+            return response()->json(
+                ['status' => 'ignored', 'reason' => 'unstable'],
+                JsonResponse::HTTP_ACCEPTED,
+            );
+        }
+
         $status = $reading->wasRecentlyCreated ?
             JsonResponse::HTTP_CREATED :
             JsonResponse::HTTP_OK;

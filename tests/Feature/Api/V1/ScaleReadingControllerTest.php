@@ -74,6 +74,46 @@ final class ScaleReadingControllerTest extends TestCase
     }
 
     #[Test]
+    public function it_ignores_an_unstable_streaming_frame(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user, ['scale-readings:write']);
+
+        // Same 75 kg frame as the stored case, but control byte 1 lacks the
+        // stabilized bit (0x20) — a live frame as the scale settles.
+        $hex = bin2hex(pack('C13', 0x00, 0x00, 0xEA, 0x07, 0x05, 0x18, 0x0A, 0x1E, 0x00, 0xF4, 0x01, 0x98, 0x3A));
+
+        $this->postJson('/api/v1/scale-readings', ['raw_hex' => $hex, 'source' => 'app'])
+            ->assertStatus(202)
+            ->assertJsonPath('status', 'ignored')
+            ->assertJsonPath('reason', 'unstable');
+
+        $this->assertDatabaseCount('scale_readings', 0);
+
+        // The ignored frame must not surface to any listing / delta-sync.
+        $this->getJson('/api/v1/scale-readings')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    #[Test]
+    public function it_ignores_a_removed_step_off_frame(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user, ['scale-readings:write']);
+
+        // Control byte 1 = 0xA0: weight removed (0x80) even though stabilized
+        // (0x20) is set, so the decoded weight is forced to zero.
+        $hex = bin2hex(pack('C13', 0x00, 0xA0, 0xEA, 0x07, 0x05, 0x18, 0x0A, 0x1E, 0x00, 0xF4, 0x01, 0x98, 0x3A));
+
+        $this->postJson('/api/v1/scale-readings', ['raw_hex' => $hex, 'source' => 'app'])
+            ->assertStatus(202)
+            ->assertJsonPath('status', 'ignored');
+
+        $this->assertDatabaseCount('scale_readings', 0);
+    }
+
+    #[Test]
     public function it_stores_a_reading_from_explicit_fields(): void
     {
         $user = User::factory()->create();
@@ -86,6 +126,31 @@ final class ScaleReadingControllerTest extends TestCase
         ]);
 
         $response->assertCreated();
+        $this->assertDatabaseCount('scale_readings', 1);
+    }
+
+    #[Test]
+    public function it_updates_the_same_row_when_the_stabilized_impedance_frame_follows(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user, ['scale-readings:write']);
+
+        // Stabilized weight-only frame (0x20, no impedance bytes) — a real
+        // weigh-in that must persist even before impedance arrives.
+        $weightOnly = bin2hex(pack('C13', 0x00, 0x20, 0xEA, 0x07, 0x05, 0x18, 0x0A, 0x1E, 0x00, 0x00, 0x00, 0x98, 0x3A));
+
+        $this->postJson('/api/v1/scale-readings', ['raw_hex' => $weightOnly, 'source' => 'app'])
+            ->assertCreated()
+            ->assertJsonPath('data.impedance_ohm', null);
+
+        // Follow-up frame for the same weight carries impedance (0x22) and must
+        // update the same row rather than create a second one.
+        $withImpedance = bin2hex(pack('C13', 0x00, 0x22, 0xEA, 0x07, 0x05, 0x18, 0x0A, 0x1E, 0x00, 0xF4, 0x01, 0x98, 0x3A));
+
+        $this->postJson('/api/v1/scale-readings', ['raw_hex' => $withImpedance, 'source' => 'app'])
+            ->assertOk()
+            ->assertJsonPath('data.impedance_ohm', 500);
+
         $this->assertDatabaseCount('scale_readings', 1);
     }
 

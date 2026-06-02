@@ -31,6 +31,11 @@ new class extends Component
                 source: ScaleSourceEnum::WebBluetooth,
             );
 
+            if ($reading === null) {
+                // Live settling frame — keep waiting for a stabilized reading.
+                return;
+            }
+
             $this->lastReadingId = $reading->id;
             $this->status = 'saved';
 

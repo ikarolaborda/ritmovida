@@ -33,10 +33,19 @@ final class IngestScaleReading
      *     measured_at?: string|\DateTimeInterface|null,
      *     device_address?: string|null,
      * }  $payload
+     *
+     * Returns null when a decoded Mi BCS2 frame is an intermediate streaming
+     * reading rather than a final weigh-in — the scale notifies continuously as
+     * the load settles, and persisting those frames floods the timeline with
+     * inconsistent values.
      */
-    public function execute(User $user, array $payload, ScaleSourceEnum $source): ScaleReading
+    public function execute(User $user, array $payload, ScaleSourceEnum $source): ?ScaleReading
     {
         $measurement = $this->resolveMeasurement($payload);
+
+        if ($measurement !== null && ! $this->isFinalMeasurement($measurement)) {
+            return null;
+        }
 
         $measuredAt = isset($payload['measured_at'])
             ? CarbonImmutable::parse($payload['measured_at'])
@@ -72,6 +81,18 @@ final class IngestScaleReading
 
             return $fresh;
         });
+    }
+
+    /**
+     * Only a stabilized, non-zero frame is a real weigh-in. A non-stabilized
+     * frame is the live settling stream; a zero weight is the step-off (weight
+     * removed) frame. Impedance is deliberately NOT required: the first stable
+     * weight-only frame must create the row, and the follow-up impedance frame
+     * (same weight, also stabilized) then updates it.
+     */
+    private function isFinalMeasurement(MiBcs2Measurement $measurement): bool
+    {
+        return $measurement->stabilized && $measurement->weightGrams > 0;
     }
 
     private function resolveMeasurement(array $payload): ?MiBcs2Measurement
