@@ -18,6 +18,7 @@ use App\Services\Prescriptions\SpmsReceitaParser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -49,6 +50,14 @@ final class PrescriptionController
     public function store(StorePrescriptionRequest $request): JsonResponse
     {
         $file = $request->file(StorePrescriptionRequest::FILE);
+
+        if (Prescription::query()->unprocessedDuplicateToday($request->user()->id, $file->getClientOriginalName())->exists()) {
+            return response()->json([
+                'error' => 'duplicate_pending',
+                'message' => __('You already uploaded this file today and it hasn\'t been imported yet.'),
+            ], JsonResponse::HTTP_CONFLICT);
+        }
+
         $extension = $file->getClientOriginalExtension();
 
         $path = $file->storeAs(
@@ -253,6 +262,15 @@ final class PrescriptionController
         ])->save();
 
         return $this->confirmResponse($imported, $prescription);
+    }
+
+    public function destroy(Request $request, Prescription $prescription): Response
+    {
+        $this->authorizeOwnership($request, $prescription);
+
+        $prescription->delete();
+
+        return response()->noContent();
     }
 
     private function confirmResponse(int $imported, Prescription $prescription): JsonResponse
