@@ -15,6 +15,15 @@ final class LanguageSelectorTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // These tests render the full web layout (which pulls @vite); CI does not build assets, so
+        // stub Vite to assert the middleware/locale behavior rather than the bundled manifest.
+        $this->withoutVite();
+    }
+
     #[Test]
     public function the_web_app_renders_in_the_users_chosen_locale(): void
     {
