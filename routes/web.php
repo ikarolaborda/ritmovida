@@ -64,5 +64,8 @@ Route::middleware('auth')->group(function (): void {
     Volt::route('/profile', 'pages.profile.edit')
         ->name('profile.edit');
 
+    Volt::route('/plan', 'pages.plan.index')
+        ->name('plan');
+
     Route::post('/logout', LogoutController::class)->name('logout');
 });

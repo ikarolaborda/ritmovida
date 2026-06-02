@@ -40,6 +40,7 @@
                     <flux:profile :name="auth()->user()->name" :initials="\Illuminate\Support\Str::of(auth()->user()->name)->explode(' ')->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('')" />
                     <flux:menu>
                         <flux:menu.item :href="route('profile.edit')" icon="user-circle" wire:navigate>{{ __('Profile') }}</flux:menu.item>
+                        <flux:menu.item :href="route('plan')" icon="credit-card" wire:navigate>{{ __('Plan') }}</flux:menu.item>
                         <flux:menu.separator />
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf

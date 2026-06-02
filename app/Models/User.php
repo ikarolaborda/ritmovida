@@ -32,7 +32,14 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'password_set_at' => 'datetime',
+            'subscription_comped_at' => 'datetime',
         ];
+    }
+
+    /** Whether this user holds a manually granted complimentary entitlement. */
+    public function isComped(): bool
+    {
+        return $this->subscription_comped_at !== null;
     }
 
     /**

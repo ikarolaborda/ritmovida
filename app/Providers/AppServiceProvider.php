@@ -6,6 +6,9 @@ use App\Services\AppStore\AppStoreJwsVerifier;
 use App\Services\AppStore\OpenSslAppStoreJwsVerifier;
 use App\Services\Auth\AppleIdentityVerifier;
 use App\Services\Auth\FirebaseAppleIdentityVerifier;
+use App\Services\Entitlements\EntitlementService;
+use App\Services\Entitlements\Sources\AppleEntitlementSource;
+use App\Services\Entitlements\Sources\CompEntitlementSource;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -30,6 +33,19 @@ class AppServiceProvider extends ServiceProvider
             fn (): OpenSslAppStoreJwsVerifier => new OpenSslAppStoreJwsVerifier(
                 $this->trustedAppleRootCertificates(),
             ),
+        );
+
+        /*
+         * The provider-agnostic entitlement spine. Sources are ordered: comp outranks any billed
+         * entitlement, so it is evaluated first. Phase C registers a Paddle source by appending it
+         * here — the EntitlementService itself never changes.
+         */
+        $this->app->bind(
+            EntitlementService::class,
+            fn ($app): EntitlementService => new EntitlementService([
+                $app->make(CompEntitlementSource::class),
+                $app->make(AppleEntitlementSource::class),
+            ]),
         );
     }
 
