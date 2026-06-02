@@ -37,8 +37,13 @@ class ParsePrescriptionMedications
             ->withSchema($this->schema())
             ->withPrompt(
                 'This is a medical prescription (possibly a Portuguese SNS "Guia de Tratamento"). '
-                .'Extract every prescribed medication exactly as printed. Use an empty string for any field '
-                .'you cannot read. Do not invent medications.',
+                .'Extract every prescribed medication and keep each medication name exactly as printed. '
+                .'Do not add medications that are not on the document. For every extracted medication, also '
+                .'give its active substance (DCI / INN): infer it from the medication or brand name using '
+                .'well-established pharmaceutical knowledge even when the document does not print it, and for a '
+                .'fixed-dose combination list all active substances separated by commas. Leave a field empty '
+                .'only when you cannot read it, and prefer an empty dci over a guess for regional, ambiguous, '
+                .'compounded, or partially legible names. Do not invent values.',
                 [$media],
             )
             ->asStructured();
@@ -69,8 +74,8 @@ class ParsePrescriptionMedications
                         name: 'medication',
                         description: 'A single prescribed item.',
                         properties: [
-                            new StringSchema('name', 'Product or brand name as printed.'),
-                            new StringSchema('dci', 'Active substance / DCI; empty string if unknown.'),
+                            new StringSchema('name', 'Product or brand name exactly as printed.'),
+                            new StringSchema('dci', 'Active substance(s) / DCI / INN for this medication, inferred from the name using well-established pharmaceutical knowledge when not printed; comma-separated for fixed-dose combinations; empty string only if it cannot be determined with confidence.'),
                             new StringSchema('dose', 'Strength, e.g. "500 mg"; empty string if unknown.'),
                             new StringSchema('form', 'Form, e.g. tablet, capsule, injection; empty string if unknown.'),
                             new StringSchema('posology', 'How to take it, e.g. "1x/day"; empty string if unknown.'),
