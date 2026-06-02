@@ -226,6 +226,13 @@ ENV APP_ENV=production \
     APP_DEBUG=false \
     SERVER_NAME=:8080
 
+# poppler-utils provides `pdftotext`, used to deterministically read SNS receita
+# PDFs server-side (no AI) before falling back to the AI parser. The smoke check
+# fails the build loudly if the binary is ever missing, rather than silently
+# degrading every PDF upload to the AI path at runtime.
+RUN apk add --no-cache poppler-utils \
+    && command -v pdftotext >/dev/null
+
 # install-php-extensions ships inside the FrankenPHP image. Mirror the runtime
 # extension set the app relies on. ext-redis is kept for parity with `base`
 # (and a future Redis switch); it is inert under the database cache/queue/session

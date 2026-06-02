@@ -8,6 +8,7 @@ use App\Actions\Prescriptions\ParsePrescriptionMedications;
 use App\Enums\PrescriptionStatusEnum;
 use App\Models\Prescription;
 use App\Models\User;
+use App\Services\Prescriptions\PdfReceitaParser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -277,6 +278,104 @@ final class PrescriptionControllerTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrorFor('file');
+    }
+
+    #[Test]
+    public function it_parses_a_pdf_deterministically_without_ai_when_pdftotext_yields_lines(): void
+    {
+        $this->mock(PdfReceitaParser::class)
+            ->shouldReceive('parse')
+            ->once()
+            ->andReturn([
+                [
+                    'name' => 'Examplodrug alfa',
+                    'dci' => '',
+                    'dose' => '30 mg',
+                    'form' => 'Cápsula',
+                    'posology' => '1 cápsula, diário, manhã.',
+                    'quantity' => '3',
+                    'validity_date' => '2027-06-02',
+                    'medication_name_source' => 'pdf_text',
+                ],
+            ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $file = UploadedFile::fake()->createWithContent('guia.pdf', '%PDF-1.4 real-looking bytes');
+
+        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'parsed')
+            ->assertJsonPath('data.parse_source', 'pdf_text')
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.name', 'Examplodrug alfa')
+            ->assertJsonPath('data.items.0.medication_name_source', 'pdf_text');
+
+        $this->assertDatabaseHas('prescriptions', [
+            'user_id' => $user->id,
+            'status' => PrescriptionStatusEnum::Parsed->value,
+            'parse_source' => 'pdf_text',
+        ]);
+
+        $this->assertSame([], Storage::disk('local')->allFiles('prescriptions/'.$user->id));
+    }
+
+    #[Test]
+    public function it_falls_back_to_ai_when_the_pdf_parser_throws(): void
+    {
+        config(['prism.providers.openai.api_key' => 'test-key']);
+
+        $this->mock(PdfReceitaParser::class)
+            ->shouldReceive('parse')
+            ->andThrow(new \RuntimeException('pdftotext blew up'));
+
+        Prism::fake([
+            StructuredResponseFake::make()->withStructured([
+                'medications' => [
+                    ['name' => 'Paracetamol', 'dci' => 'paracetamol', 'dose' => '500 mg', 'form' => 'tablet', 'posology' => '1x/day'],
+                ],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $file = UploadedFile::fake()->createWithContent('guia.pdf', '%PDF-1.4 prescription bytes');
+
+        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'parsed')
+            ->assertJsonPath('data.parse_source', 'ai')
+            ->assertJsonPath('data.items.0.name', 'Paracetamol');
+    }
+
+    #[Test]
+    public function it_does_not_run_the_pdf_parser_for_image_uploads(): void
+    {
+        config(['prism.providers.openai.api_key' => 'test-key']);
+
+        $this->mock(PdfReceitaParser::class)
+            ->shouldNotReceive('parse');
+
+        Prism::fake([
+            StructuredResponseFake::make()->withStructured([
+                'medications' => [
+                    ['name' => 'Ibuprofen', 'dci' => '', 'dose' => '400 mg', 'form' => 'tablet', 'posology' => ''],
+                ],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $file = UploadedFile::fake()->createWithContent('photo.png', 'fake png bytes');
+
+        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'parsed')
+            ->assertJsonPath('data.parse_source', 'ai')
+            ->assertJsonPath('data.items.0.name', 'Ibuprofen');
     }
 
     #[Test]
