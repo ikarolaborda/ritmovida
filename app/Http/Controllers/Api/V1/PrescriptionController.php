@@ -13,6 +13,7 @@ use App\Http\Requests\Api\V1\StorePrescriptionRequest;
 use App\Http\Resources\Api\V1\PrescriptionResource;
 use App\Models\Medication;
 use App\Models\Prescription;
+use App\Services\Prescriptions\PdfReceitaParser;
 use App\Services\Prescriptions\SpmsReceitaParser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ final class PrescriptionController
     public function __construct(
         private readonly ParsePrescriptionMedications $parser,
         private readonly SpmsReceitaParser $receitaParser,
+        private readonly PdfReceitaParser $pdfReceitaParser,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -65,18 +67,42 @@ final class PrescriptionController
             'parse_source' => PrescriptionParseSourceEnum::Ai->value,
         ])->save();
 
+        $absolutePath = Storage::disk('local')->path($path);
+
+        /*
+         * A deterministic failure must not deny the AI fallback, so a crash in
+         * the PDF reader is swallowed to an empty result rather than failing the
+         * whole upload.
+         */
+        $deterministic = [];
+
+        if (strtolower($extension) === 'pdf') {
+            try {
+                $deterministic = $this->pdfReceitaParser->parse($absolutePath);
+            } catch (\Throwable) {
+                $deterministic = [];
+            }
+        }
+
         try {
-            if (! $this->aiAvailable()) {
+            if ($deterministic !== []) {
+                /*
+                 * Deterministic-first: a clean pdftotext read skips the AI parser
+                 * entirely. AI stays the fallback when this yields nothing.
+                 */
+                $prescription->forceFill([
+                    'status' => PrescriptionStatusEnum::Parsed->value,
+                    'parse_source' => PrescriptionParseSourceEnum::PdfText->value,
+                    'parsed_json' => $deterministic,
+                ])->save();
+            } elseif (! $this->aiAvailable()) {
                 $prescription->forceFill([
                     'status' => PrescriptionStatusEnum::Failed->value,
                     'error' => 'no_api_key',
                     'parsed_json' => [],
                 ])->save();
             } else {
-                $items = $this->parser->execute(
-                    Storage::disk('local')->path($path),
-                    $prescription->mime,
-                );
+                $items = $this->parser->execute($absolutePath, $prescription->mime);
 
                 $prescription->forceFill([
                     'status' => PrescriptionStatusEnum::Parsed->value,
