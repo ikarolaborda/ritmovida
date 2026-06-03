@@ -88,4 +88,17 @@ final class PlanIndexTest extends TestCase
             ->assertSee(__('Pro'))
             ->assertDontSee(__('Finalizing your subscription'));
     }
+
+    #[Test]
+    public function it_translates_the_subscribe_copy_to_portuguese(): void
+    {
+        config(['heartbeat.subscriptions.paddle.prices' => ['monthly' => 'pri_test', 'yearly' => 'pri_test_y']]);
+        $this->actingAs(User::factory()->create(['locale' => 'pt_BR']));
+
+        $this->get(route('plan'))
+            ->assertOk()
+            ->assertSee('Assinar mensal')
+            ->assertSee('Assinar anual — economize 17%')
+            ->assertDontSee('Subscribe monthly');
+    }
 }
