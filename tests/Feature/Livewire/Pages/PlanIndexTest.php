@@ -14,6 +14,15 @@ final class PlanIndexTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The pending-state cases render the full page (layout + @vite) over HTTP; CI does not build
+        // front-end assets, so stub Vite to avoid a manifest-not-found 500.
+        $this->withoutVite();
+    }
+
     #[Test]
     public function it_shows_the_free_plan_for_a_plain_user(): void
     {
@@ -44,5 +53,39 @@ final class PlanIndexTest extends TestCase
         Volt::test('pages.plan.index')
             ->assertSee(__('Free'))
             ->assertDontSee(__('Subscribe monthly'));
+    }
+
+    #[Test]
+    public function it_shows_a_pending_state_and_hides_subscribe_buttons_after_returning_from_checkout(): void
+    {
+        config(['heartbeat.subscriptions.paddle.prices' => ['monthly' => 'pri_test']]);
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('plan', ['checkout' => 'pending']))
+            ->assertOk()
+            ->assertSee(__('Finalizing your subscription'))
+            ->assertDontSee(__('Subscribe monthly'));
+    }
+
+    #[Test]
+    public function it_does_not_show_the_pending_state_without_the_checkout_marker(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('plan'))
+            ->assertOk()
+            ->assertSee(__('Free'))
+            ->assertDontSee(__('Finalizing your subscription'));
+    }
+
+    #[Test]
+    public function it_ignores_a_stale_pending_marker_for_an_already_entitled_user(): void
+    {
+        $this->actingAs(User::factory()->create(['subscription_comped_at' => now()]));
+
+        $this->get(route('plan', ['checkout' => 'pending']))
+            ->assertOk()
+            ->assertSee(__('Pro'))
+            ->assertDontSee(__('Finalizing your subscription'));
     }
 }
