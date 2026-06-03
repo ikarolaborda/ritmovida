@@ -44,15 +44,37 @@ final class EnsureAiQuotaTest extends TestCase
     }
 
     #[Test]
-    public function entitled_users_are_unlimited(): void
+    public function entitled_users_get_a_generous_paid_fair_use_cap_not_unlimited(): void
     {
+        config(['heartbeat.subscriptions.paid.estimations_limit' => 1000]);
+
         $decision = $this->quota(entitled: true)->evaluate(User::factory()->create(), AiFeatureEnum::MealEstimate);
 
         $this->assertTrue($decision->allowed);
         $this->assertTrue($decision->entitled);
         $this->assertSame('entitled', $decision->reason);
-        $this->assertNull($decision->limit);
+        $this->assertSame(1000, $decision->limit);
+        $this->assertSame(1000, $decision->remaining);
         $this->assertFalse($decision->shouldBlock());
+    }
+
+    #[Test]
+    public function an_entitled_user_over_the_paid_cap_blocks_only_when_enforcement_is_on(): void
+    {
+        config([
+            'heartbeat.subscriptions.enforce' => true,
+            'heartbeat.subscriptions.paid.estimations_limit' => 1,
+        ]);
+        $user = User::factory()->create();
+        (new FeatureUsageService)->recordUsage($user, AiFeatureEnum::MealEstimate, 'a');
+
+        $decision = $this->quota(entitled: true)->evaluate($user, AiFeatureEnum::MealEstimate);
+
+        $this->assertFalse($decision->allowed);
+        $this->assertTrue($decision->entitled);
+        $this->assertSame('paid_quota_exceeded', $decision->reason);
+        $this->assertSame(0, $decision->remaining);
+        $this->assertTrue($decision->shouldBlock());
     }
 
     #[Test]

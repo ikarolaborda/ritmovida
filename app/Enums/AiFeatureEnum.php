@@ -46,4 +46,13 @@ enum AiFeatureEnum: string
     {
         return (int) config('heartbeat.subscriptions.free.'.$this->pool().'_limit');
     }
+
+    /**
+     * The paid fair-use monthly cap for this feature's pool, from config. Generous by design — it
+     * bounds the abuse tail, not normal paid use.
+     */
+    public function paidLimit(): int
+    {
+        return (int) config('heartbeat.subscriptions.paid.'.$this->pool().'_limit');
+    }
 }
