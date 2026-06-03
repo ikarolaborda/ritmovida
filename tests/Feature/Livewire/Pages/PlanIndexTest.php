@@ -34,4 +34,15 @@ final class PlanIndexTest extends TestCase
             ->assertSee(__('Pro'))
             ->assertSee(__('Complimentary access'));
     }
+
+    #[Test]
+    public function it_shows_no_subscribe_button_when_no_paddle_prices_are_configured(): void
+    {
+        config(['heartbeat.subscriptions.paddle.prices' => []]);
+        $this->actingAs(User::factory()->create());
+
+        Volt::test('pages.plan.index')
+            ->assertSee(__('Free'))
+            ->assertDontSee(__('Subscribe monthly'));
+    }
 }

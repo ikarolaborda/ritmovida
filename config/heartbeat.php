@@ -144,6 +144,16 @@ return [
             ))
         ))),
 
+        // Web (Paddle) price ids for the same Pro entitlement. Empty until the prices exist in
+        // Paddle; the checkout only renders a Subscribe button for a price that is configured, so a
+        // missing id leaves the paywall inert rather than broken.
+        'paddle' => [
+            'prices' => array_filter([
+                'monthly' => env('PADDLE_PRICE_MONTHLY'),
+                'yearly' => env('PADDLE_PRICE_YEARLY'),
+            ]),
+        ],
+
         // Apple Root CA G3, used to anchor the x5c chain on every signed payload. Provide inline
         // PEM (preferred managed secret) or by path (dev). No root configured => verification fails
         // closed (which is harmless while `enforce` is false).

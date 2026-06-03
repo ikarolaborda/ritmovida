@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\User;
-use App\Services\AppStore\EntitlementService;
+use App\Services\Entitlements\EntitlementService;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Request;
@@ -13,10 +13,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
- * Gates the paid AI routes on an active Apple subscription — but fails OPEN by design. It denies
- * only when enforcement is explicitly on, products are configured, the user is not grandfathered,
- * and the stored Apple-signed entitlement is definitively absent. Any other condition (flag off,
- * no products yet, infra error) lets the request through so a rollout can never lock out users.
+ * Gates the paid AI routes on an active entitlement — but fails OPEN by design. It denies only when
+ * enforcement is explicitly on, products are configured, the user is not grandfathered, and the
+ * provider-agnostic spine reports no entitlement at all. Any other condition (flag off, no products
+ * yet, infra error) lets the request through so a rollout can never lock out users.
+ *
+ * The spine OR-combines every provider (comp, Apple, Paddle), so a subscription bought on ANY
+ * surface entitles the same user everywhere: a web Paddle subscriber clears this gate on the mobile
+ * API, and an Apple mobile subscriber clears it on the web — they are one user on one backend.
  */
 final class EnsureActiveSubscription
 {
