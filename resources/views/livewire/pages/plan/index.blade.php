@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Services\Entitlements\EntitlementService;
 use App\Services\Entitlements\PlanState;
 use Livewire\Volt\Component;
@@ -8,12 +9,39 @@ new class extends Component
 {
     public function with(): array
     {
-        $plan = app(EntitlementService::class)->planState(auth()->user());
+        $user = auth()->user();
+        $plan = app(EntitlementService::class)->planState($user);
 
         return [
             'plan' => $plan,
             'sourceLabel' => $this->sourceLabel($plan),
+            'checkouts' => $plan->entitled ? [] : $this->checkouts($user),
         ];
+    }
+
+    /**
+     * Overlay-checkout handles for each configured Paddle price, keyed by cadence. Built only for a
+     * user who is not already entitled. `subscribe()` here is local — it just assembles the Paddle.js
+     * items (rendered as `data-items`), with no API/customer call on render — so building it per page
+     * view is cheap. Empty when no prices are configured or the billing layer raises, so the page
+     * degrades to "no paywall yet" instead of erroring during the rollout; failures are reported so a
+     * real misconfiguration is still visible in logs rather than silently swallowed.
+     *
+     * @return array<string, \Laravel\Paddle\Checkout>
+     */
+    private function checkouts(User $user): array
+    {
+        $checkouts = [];
+
+        foreach ((array) config('heartbeat.subscriptions.paddle.prices') as $cadence => $priceId) {
+            try {
+                $checkouts[$cadence] = $user->subscribe($priceId)->returnTo(route('plan'));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $checkouts;
     }
 
     /**
@@ -55,6 +83,24 @@ new class extends Component
             <flux:text>
                 {{ __('You are on the free plan. AI features will move to a paid plan — your access continues during the rollout.') }}
             </flux:text>
+
+            @if (! empty($checkouts))
+                <div class="flex flex-col gap-3 pt-2 sm:flex-row">
+                    @isset($checkouts['monthly'])
+                        <x-paddle-button :checkout="$checkouts['monthly']" class="w-full sm:w-auto">
+                            {{ __('Subscribe monthly') }}
+                        </x-paddle-button>
+                    @endisset
+                    @isset($checkouts['yearly'])
+                        <x-paddle-button :checkout="$checkouts['yearly']" class="w-full sm:w-auto">
+                            {{ __('Subscribe yearly — save 17%') }}
+                        </x-paddle-button>
+                    @endisset
+                </div>
+                <flux:text class="text-sm text-zinc-500">
+                    {{ __('Your price and currency are shown at checkout based on your location.') }}
+                </flux:text>
+            @endif
         @endif
 
         @unless ($plan->enforcementActive)

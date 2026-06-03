@@ -11,6 +11,7 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @fluxAppearance
+        @paddleJS
     </head>
     <body class="min-h-full bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
         <flux:sidebar sticky stashable class="border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
