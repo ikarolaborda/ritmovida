@@ -11,11 +11,14 @@ new class extends Component
     {
         $user = auth()->user();
         $plan = app(EntitlementService::class)->planState($user);
+        $pending = ! $plan->entitled && request('checkout') === 'pending';
 
         return [
             'plan' => $plan,
             'sourceLabel' => $this->sourceLabel($plan),
-            'checkouts' => $plan->entitled ? [] : $this->checkouts($user),
+            // No checkout buttons while a purchase is finalizing — avoids a second purchase.
+            'checkouts' => ($plan->entitled || $pending) ? [] : $this->checkouts($user),
+            'pending' => $pending,
         ];
     }
 
@@ -35,7 +38,7 @@ new class extends Component
 
         foreach ((array) config('heartbeat.subscriptions.paddle.prices') as $cadence => $priceId) {
             try {
-                $checkouts[$cadence] = $user->subscribe($priceId)->returnTo(route('plan'));
+                $checkouts[$cadence] = $user->subscribe($priceId)->returnTo(route('plan', ['checkout' => 'pending']));
             } catch (\Throwable $e) {
                 report($e);
             }
@@ -79,6 +82,15 @@ new class extends Component
             @if ($sourceLabel !== null)
                 <flux:text class="text-sm text-zinc-500">{{ __('Granted via: :source', ['source' => $sourceLabel]) }}</flux:text>
             @endif
+        @elseif ($pending)
+            {{-- Returned from checkout: payment is in, but the Paddle webhook (the sole writer of the
+                 subscription) is async, so entitlement may lag the redirect by a moment. --}}
+            <flux:callout variant="success" icon="clock">
+                <flux:callout.heading>{{ __('Finalizing your subscription') }}</flux:callout.heading>
+                <flux:callout.text>
+                    {{ __('Thanks — your payment went through. We are confirming it now; this can take a moment. Refresh this page shortly to see your Pro plan.') }}
+                </flux:callout.text>
+            </flux:callout>
         @else
             <flux:text>
                 {{ __('You are on the free plan. AI features will move to a paid plan — your access continues during the rollout.') }}

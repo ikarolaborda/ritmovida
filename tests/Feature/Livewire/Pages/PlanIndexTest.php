@@ -45,4 +45,38 @@ final class PlanIndexTest extends TestCase
             ->assertSee(__('Free'))
             ->assertDontSee(__('Subscribe monthly'));
     }
+
+    #[Test]
+    public function it_shows_a_pending_state_and_hides_subscribe_buttons_after_returning_from_checkout(): void
+    {
+        config(['heartbeat.subscriptions.paddle.prices' => ['monthly' => 'pri_test']]);
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('plan', ['checkout' => 'pending']))
+            ->assertOk()
+            ->assertSee(__('Finalizing your subscription'))
+            ->assertDontSee(__('Subscribe monthly'));
+    }
+
+    #[Test]
+    public function it_does_not_show_the_pending_state_without_the_checkout_marker(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('plan'))
+            ->assertOk()
+            ->assertSee(__('Free'))
+            ->assertDontSee(__('Finalizing your subscription'));
+    }
+
+    #[Test]
+    public function it_ignores_a_stale_pending_marker_for_an_already_entitled_user(): void
+    {
+        $this->actingAs(User::factory()->create(['subscription_comped_at' => now()]));
+
+        $this->get(route('plan', ['checkout' => 'pending']))
+            ->assertOk()
+            ->assertSee(__('Pro'))
+            ->assertDontSee(__('Finalizing your subscription'));
+    }
 }
