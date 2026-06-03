@@ -145,6 +145,18 @@ return [
             'estimations_limit' => (int) env('AI_PAID_ESTIMATIONS_LIMIT', 1000),
             'coach_messages_limit' => (int) env('AI_PAID_COACH_MESSAGES_LIMIT', 1000),
         ],
+
+        // Observe-only cost telemetry. Interim per-call cost ESTIMATES (USD) used solely to size the
+        // AI-spend tail per user/segment before flipping enforcement — never for gating. The usage
+        // event table records one row per call with no token counts, and the coach streams, so real
+        // provider spend is not captured here; revise these from the first paid cohort's actuals. A
+        // coach turn costs more than a single estimation (tool steps + larger context).
+        'telemetry' => [
+            'cost_per_call' => [
+                'estimations' => (float) env('AI_COST_PER_ESTIMATION_USD', 0.002),
+                'coach_messages' => (float) env('AI_COST_PER_COACH_MESSAGE_USD', 0.01),
+            ],
+        ],
         'products' => array_values(array_filter(array_map(
             'trim',
             explode(',', (string) env(
