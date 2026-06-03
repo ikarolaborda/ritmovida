@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\TokenAbility;
+use App\Http\Controllers\Api\V1\Ai\AiQuotaController;
 use App\Http\Controllers\Api\V1\Apple\AppStoreNotificationController;
 use App\Http\Controllers\Api\V1\Auth\AppleAuthController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -67,6 +68,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('measurements', [MeasurementController::class, 'store'])
             ->middleware('ability:'.TokenAbility::MeasurementsWrite->value)
             ->name('measurements.store');
+
+        // Read-only AI quota for the client usage meter (web parity). Pure read — never blocks or
+        // records — so it is not behind the `subscribed` gate.
+        Route::get('ai/quota', AiQuotaController::class)->name('ai.quota');
 
         // AI meal estimate (review-then-save; nothing persisted here). Declared before the
         // meals resource so the literal segment can't be captured by a resource param.
