@@ -14,6 +14,15 @@ final class PlanIndexTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The pending-state cases render the full page (layout + @vite) over HTTP; CI does not build
+        // front-end assets, so stub Vite to avoid a manifest-not-found 500.
+        $this->withoutVite();
+    }
+
     #[Test]
     public function it_shows_the_free_plan_for_a_plain_user(): void
     {
