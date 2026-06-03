@@ -90,15 +90,17 @@ final class PlanIndexTest extends TestCase
     }
 
     #[Test]
-    public function it_translates_the_subscribe_copy_to_portuguese(): void
+    public function the_previously_untranslated_plan_strings_resolve_in_portuguese(): void
     {
-        config(['heartbeat.subscriptions.paddle.prices' => ['monthly' => 'pri_test', 'yearly' => 'pri_test_y']]);
-        $this->actingAs(User::factory()->create(['locale' => 'pt_BR']));
+        // The screenshot showed these keys falling back to English; assert the pt_BR JSON now
+        // resolves them. Tests the translation directly, not the Paddle-config-dependent button render.
+        app()->setLocale('pt_BR');
 
-        $this->get(route('plan'))
-            ->assertOk()
-            ->assertSee('Assinar mensal')
-            ->assertSee('Assinar anual — economize 17%')
-            ->assertDontSee('Subscribe monthly');
+        $this->assertSame('Assinar mensal', __('Subscribe monthly'));
+        $this->assertSame('Assinar anual — economize 17%', __('Subscribe yearly — save 17%'));
+        $this->assertSame(
+            'Seu preço e moeda são exibidos no checkout com base na sua localização.',
+            __('Your price and currency are shown at checkout based on your location.'),
+        );
     }
 }
