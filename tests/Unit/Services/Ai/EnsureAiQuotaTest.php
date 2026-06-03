@@ -75,6 +75,22 @@ final class EnsureAiQuotaTest extends TestCase
         $this->assertSame('paid_quota_exceeded', $decision->reason);
         $this->assertSame(0, $decision->remaining);
         $this->assertTrue($decision->shouldBlock());
+
+        // A paid user who hit the fair-use cap has nothing to upgrade to — no plan-page upsell.
+        $payload = $decision->toArray();
+        $this->assertNull($payload['upgrade_url']);
+        $this->assertSame('paid_quota_exceeded', $payload['reason']);
+    }
+
+    #[Test]
+    public function a_free_user_deny_payload_still_links_to_the_plan_page(): void
+    {
+        config(['heartbeat.subscriptions.free.estimations_limit' => 0]);
+
+        $payload = $this->quota()->evaluate(User::factory()->create(), AiFeatureEnum::MealEstimate)->toArray();
+
+        $this->assertSame(route('plan'), $payload['upgrade_url']);
+        $this->assertSame('quota_exceeded', $payload['reason']);
     }
 
     #[Test]
