@@ -47,12 +47,19 @@ final class EnsureAiQuota
         }
 
         if ($entitled) {
+            // Paid users are NOT unlimited — they are held to a generous fair-use cap that bounds the
+            // token-cost tail without touching normal use. Same block-only-when-enforced semantics as
+            // the free tier, so it stays inert during the observe-only rollout.
+            $paidLimit = $feature->paidLimit();
+            $paidUsed = $this->usage->countThisPeriod($user, $feature);
+            $withinCap = $paidUsed < $paidLimit;
+
             return new QuotaDecision(
-                allowed: true,
-                reason: 'entitled',
-                limit: null,
-                used: $this->usage->countThisPeriod($user, $feature),
-                remaining: null,
+                allowed: $withinCap,
+                reason: $withinCap ? 'entitled' : 'paid_quota_exceeded',
+                limit: $paidLimit,
+                used: $paidUsed,
+                remaining: max(0, $paidLimit - $paidUsed),
                 entitled: true,
                 enforcementActive: $enforcementActive,
                 feature: $feature,

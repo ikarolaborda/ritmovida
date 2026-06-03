@@ -131,10 +131,19 @@ return [
         'entitlement' => 'ai',
 
         // Free-tier monthly limits per quota pool. Meal + workout estimates share `estimations`;
-        // the coach has its own `coach_messages` pool. Entitled users bypass these entirely.
+        // the coach has its own `coach_messages` pool.
         'free' => [
             'estimations_limit' => (int) env('AI_FREE_ESTIMATIONS_LIMIT', 10),
             'coach_messages_limit' => (int) env('AI_FREE_COACH_MESSAGES_LIMIT', 15),
+        ],
+
+        // Paid fair-use cap per pool. Entitled users are NOT unlimited: they get a generous monthly
+        // budget that comfortably clears normal and 95th-percentile use (heavy ~150 coach msgs/mo,
+        // extreme ~300) and only bites true abuse, bounding the token-cost tail. Same block-only-when-
+        // enforced semantics as the free tier, so it is inert during the observe-only rollout.
+        'paid' => [
+            'estimations_limit' => (int) env('AI_PAID_ESTIMATIONS_LIMIT', 1000),
+            'coach_messages_limit' => (int) env('AI_PAID_COACH_MESSAGES_LIMIT', 1000),
         ],
         'products' => array_values(array_filter(array_map(
             'trim',
