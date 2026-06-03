@@ -37,18 +37,22 @@ final readonly class QuotaDecision
     }
 
     /**
-     * The machine-usable deny payload — the API 429 body and the web upsell signal.
+     * The machine-usable deny payload — the API 429 body and the web upsell signal. `reason` lets a
+     * client distinguish a free-quota block from a paid fair-use block. `upgrade_url` is null for an
+     * already-entitled user who hit the fair-use cap (they have nothing to upgrade to); a free user
+     * gets the plan page.
      *
-     * @return array{feature: string, used: int, limit: int|null, reset_at: string, upgrade_url: string}
+     * @return array{feature: string, reason: string, used: int, limit: int|null, reset_at: string, upgrade_url: string|null}
      */
     public function toArray(): array
     {
         return [
             'feature' => $this->feature->value,
+            'reason' => $this->reason,
             'used' => $this->used,
             'limit' => $this->limit,
             'reset_at' => $this->resetAt->toIso8601String(),
-            'upgrade_url' => route('plan'),
+            'upgrade_url' => $this->entitled ? null : route('plan'),
         ];
     }
 }
