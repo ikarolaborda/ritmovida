@@ -155,6 +155,18 @@ final class AiUsageTelemetryServiceTest extends TestCase
     }
 
     #[Test]
+    public function an_entitled_user_with_no_usage_does_not_appear_in_the_cohort(): void
+    {
+        $entitled = User::factory()->create();
+
+        $summary = $this->telemetry(entitledIds: [$entitled->id])->summary(self::PERIOD);
+
+        $this->assertSame([], $this->telemetry(entitledIds: [$entitled->id])->report(self::PERIOD));
+        $this->assertSame(0, $summary['active_users']);
+        $this->assertSame(0.0, $summary['estimated_cost_usd']);
+    }
+
+    #[Test]
     public function rows_are_ordered_by_estimated_cost_descending(): void
     {
         $cheap = User::factory()->create();

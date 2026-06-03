@@ -57,10 +57,14 @@ final class AiUsageTelemetryService
             $user = $users->get($userId);
 
             if ($user === null) {
-                // Usage rows outlive a hard-deleted user; skip rather than invent a row.
+                // Defensive only: the usage FK cascades on user delete, so an orphan row cannot
+                // normally exist — skip rather than invent a row if one ever does.
                 continue;
             }
 
+            // One entitlement resolution per consuming user. For free users this fans out to the
+            // billing sources (Apple/Paddle), so it is an N+1 by user — acceptable for an occasional
+            // observe-only ops report, not a hot path; revisit if the cohort grows large.
             $entitled = $this->entitlements->hasActiveEntitlement($user);
 
             $rows[] = [
