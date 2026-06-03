@@ -88,4 +88,19 @@ final class PlanIndexTest extends TestCase
             ->assertSee(__('Pro'))
             ->assertDontSee(__('Finalizing your subscription'));
     }
+
+    #[Test]
+    public function the_previously_untranslated_plan_strings_resolve_in_portuguese(): void
+    {
+        // The screenshot showed these keys falling back to English; assert the pt_BR JSON now
+        // resolves them. Tests the translation directly, not the Paddle-config-dependent button render.
+        app()->setLocale('pt_BR');
+
+        $this->assertSame('Assinar mensal', __('Subscribe monthly'));
+        $this->assertSame('Assinar anual — economize 17%', __('Subscribe yearly — save 17%'));
+        $this->assertSame(
+            'Seu preço e moeda são exibidos no checkout com base na sua localização.',
+            __('Your price and currency are shown at checkout based on your location.'),
+        );
+    }
 }

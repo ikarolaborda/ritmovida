@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\AiFeatureEnum;
 use App\Models\CoachConversation;
 use App\Models\CoachMessage;
+use App\Services\Ai\EnsureAiQuota;
+use App\Services\Ai\QuotaDecision;
 use Livewire\Attributes\Computed;
 use Livewire\Volt\Component;
 
@@ -61,6 +64,15 @@ new class extends Component
         unset($this->conversation);
 
         $this->js('window.dispatchEvent(new CustomEvent("coach-stream-start", { detail: { id: '.$conversation->id.' } }))');
+    }
+
+    /**
+     * The viewer's current AI quota for the coach_messages pool, for the usage meter under the input.
+     */
+    #[Computed]
+    public function aiQuota(): QuotaDecision
+    {
+        return app(EnsureAiQuota::class)->evaluate(auth()->user(), AiFeatureEnum::CoachMessage);
     }
 
     #[Computed]
@@ -149,6 +161,7 @@ new class extends Component
             @error('draft')
                 <flux:text class="mt-1 text-xs text-rose-500">{{ $message }}</flux:text>
             @enderror
+            <x-ai-quota-meter :entitled="$this->aiQuota->entitled" :used="$this->aiQuota->used" :limit="$this->aiQuota->limit ?? 0" pool="coach_messages" />
         </form>
     </flux:card>
 </div>

@@ -5,6 +5,7 @@ use App\Actions\Meals\LogMeal;
 use App\Enums\AiFeatureEnum;
 use App\Enums\MealTypeEnum;
 use App\Services\Ai\EnsureAiQuota;
+use App\Services\Ai\QuotaDecision;
 use App\Models\Meal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -135,6 +136,15 @@ new class extends Component
     }
 
     /**
+     * The viewer's current AI quota for the estimations pool, for the usage meter under the button.
+     */
+    #[Computed]
+    public function aiQuota(): QuotaDecision
+    {
+        return app(EnsureAiQuota::class)->evaluate(auth()->user(), AiFeatureEnum::MealEstimate);
+    }
+
+    /**
      * @return Collection<int, Meal>
      */
     #[Computed]
@@ -238,6 +248,7 @@ new class extends Component
                     <flux:text class="text-xs text-zinc-500">{{ __('AI estimation disabled — no API key.') }}</flux:text>
                 @endunless
             </div>
+            <x-ai-quota-meter :entitled="$this->aiQuota->entitled" :used="$this->aiQuota->used" :limit="$this->aiQuota->limit ?? 0" pool="estimations" />
             @if ($estimateError)
                 <flux:callout variant="warning" class="mt-3">{{ $estimateError }}</flux:callout>
             @endif

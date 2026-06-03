@@ -6,6 +6,7 @@ use App\Enums\AiFeatureEnum;
 use App\Models\Exercise;
 use App\Models\Workout;
 use App\Services\Ai\EnsureAiQuota;
+use App\Services\Ai\QuotaDecision;
 use App\Services\Health\WorkoutCalorieCalculator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +37,15 @@ new class extends Component
     public function aiAvailable(): bool
     {
         return filled(config('prism.providers.openai.api_key'));
+    }
+
+    /**
+     * The viewer's current AI quota for the estimations pool, for the usage meter under the button.
+     */
+    #[Computed]
+    public function aiQuota(): QuotaDecision
+    {
+        return app(EnsureAiQuota::class)->evaluate(auth()->user(), AiFeatureEnum::WorkoutSuggest);
     }
 
     /**
@@ -243,6 +253,7 @@ new class extends Component
                     <flux:text class="text-xs text-zinc-500">{{ __('AI suggestions disabled — no API key.') }}</flux:text>
                 @endunless
             </div>
+            <x-ai-quota-meter :entitled="$this->aiQuota->entitled" :used="$this->aiQuota->used" :limit="$this->aiQuota->limit ?? 0" pool="estimations" />
             @if ($suggestError)
                 <flux:callout variant="warning" class="mt-3">{{ $suggestError }}</flux:callout>
             @endif

@@ -100,4 +100,23 @@ final class WorkoutsIndexTest extends TestCase
 
         Volt::test('pages.workouts.index')->call('deleteWorkout', $workout->id);
     }
+
+    #[Test]
+    public function it_shows_the_free_ai_usage_meter_for_a_free_user(): void
+    {
+        app()->setLocale('en');
+        config(['heartbeat.subscriptions.free.estimations_limit' => 10]);
+        $this->actingAs(User::factory()->create());
+
+        Volt::test('pages.workouts.index')->assertSee('Free plan usage this month: 0 of 10 AI estimates.');
+    }
+
+    #[Test]
+    public function it_hides_the_ai_usage_meter_for_an_entitled_user(): void
+    {
+        app()->setLocale('en');
+        $this->actingAs(User::factory()->create(['subscription_comped_at' => now()]));
+
+        Volt::test('pages.workouts.index')->assertDontSee('Free plan usage this month:');
+    }
 }

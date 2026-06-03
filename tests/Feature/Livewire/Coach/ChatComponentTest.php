@@ -68,4 +68,23 @@ final class ChatComponentTest extends TestCase
             ->call('send')
             ->assertHasErrors(['draft']);
     }
+
+    #[Test]
+    public function it_shows_the_free_ai_usage_meter_for_a_free_user(): void
+    {
+        app()->setLocale('en');
+        config(['heartbeat.subscriptions.free.coach_messages_limit' => 15]);
+        $this->actingAs(User::factory()->create());
+
+        Volt::test('coach.chat')->assertSee('Free plan usage this month: 0 of 15 AI coach messages.');
+    }
+
+    #[Test]
+    public function it_hides_the_ai_usage_meter_for_an_entitled_user(): void
+    {
+        app()->setLocale('en');
+        $this->actingAs(User::factory()->create(['subscription_comped_at' => now()]));
+
+        Volt::test('coach.chat')->assertDontSee('Free plan usage this month:');
+    }
 }
