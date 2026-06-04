@@ -40,31 +40,39 @@ class PurgeScaleReadingsCommand extends Command
         }
 
         $date = (string) $this->option('date');
+        $onlyUnstable = (bool) $this->option('only-unstable');
 
-        if ($date === '') {
-            $this->error('--date (Y-m-d) is required.');
+        // --date may be omitted ONLY for a junk sweep: deleting an entire user's history without a
+        // window is never allowed, but sweeping their non-stabilized/zero-weight rows across all
+        // dates is the intended one-shot cleanup of the pre-gate streaming flood.
+        if ($date === '' && ! $onlyUnstable) {
+            $this->error('--date (Y-m-d) is required, unless --only-unstable is set (all-time junk sweep).');
 
             return self::FAILURE;
         }
 
         $timezone = (string) config('app.timezone', 'UTC');
         $minute = $this->option('minute') !== null ? (string) $this->option('minute') : null;
+        $start = null;
+        $end = null;
 
-        try {
-            /*
-             * createFromFormat fills missing time components from "now", so the
-             * time floor is set explicitly rather than relying on the parse.
-             */
-            $start = $minute !== null
-                ? CarbonImmutable::createFromFormat('Y-m-d H:i', $date.' '.$minute, $timezone)->startOfMinute()
-                : CarbonImmutable::createFromFormat('Y-m-d', $date, $timezone)->startOfDay();
-        } catch (\Throwable) {
-            $this->error('Could not parse --date/--minute. Use Y-m-d and H:i.');
+        if ($date !== '') {
+            try {
+                /*
+                 * createFromFormat fills missing time components from "now", so the
+                 * time floor is set explicitly rather than relying on the parse.
+                 */
+                $start = $minute !== null
+                    ? CarbonImmutable::createFromFormat('Y-m-d H:i', $date.' '.$minute, $timezone)->startOfMinute()
+                    : CarbonImmutable::createFromFormat('Y-m-d', $date, $timezone)->startOfDay();
+            } catch (\Throwable) {
+                $this->error('Could not parse --date/--minute. Use Y-m-d and H:i.');
 
-            return self::FAILURE;
+                return self::FAILURE;
+            }
+
+            $end = $minute !== null ? $start->addMinute() : $start->addDay();
         }
-
-        $end = $minute !== null ? $start->addMinute() : $start->addDay();
 
         $rows = $this->matchQuery($user, $start, $end)
             ->orderBy('measured_at')
@@ -73,7 +81,12 @@ class PurgeScaleReadingsCommand extends Command
 
         $this->line(sprintf('User: #%d %s <%s>', $user->id, $user->name, $user->email));
         $this->line(sprintf('Timezone: %s', $timezone));
-        $this->line(sprintf('Window: [%s, %s)', $start->toIso8601String(), $end->toIso8601String()));
+
+        if ($start === null) {
+            $this->warn('Window: ALL DATES — junk sweep (non-stabilized or zero-weight rows across the user\'s full history).');
+        } else {
+            $this->line(sprintf('Window: [%s, %s)', $start->toIso8601String(), $end->toIso8601String()));
+        }
 
         if ($rows->isEmpty()) {
             $this->info('No matching readings.');
@@ -139,12 +152,14 @@ class PurgeScaleReadingsCommand extends Command
     /**
      * @return Builder<ScaleReading>
      */
-    private function matchQuery(User $user, CarbonImmutable $start, CarbonImmutable $end): Builder
+    private function matchQuery(User $user, ?CarbonImmutable $start, ?CarbonImmutable $end): Builder
     {
-        $query = ScaleReading::query()
-            ->where('user_id', $user->id)
-            ->where('measured_at', '>=', $start)
-            ->where('measured_at', '<', $end);
+        $query = ScaleReading::query()->where('user_id', $user->id);
+
+        if ($start !== null && $end !== null) {
+            $query->where('measured_at', '>=', $start)
+                ->where('measured_at', '<', $end);
+        }
 
         if ($this->option('only-unstable')) {
             $query->where(static function (Builder $inner): void {
