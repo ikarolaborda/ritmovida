@@ -134,6 +134,45 @@ final class PurgeScaleReadingsCommandTest extends TestCase
     }
 
     #[Test]
+    public function it_sweeps_junk_across_all_dates_when_date_is_omitted_with_only_unstable(): void
+    {
+        $user = User::factory()->create();
+        $junkJune = $this->reading($user, '2026-06-02 09:04:10', 85_300, false);
+        $junkMay = $this->reading($user, '2026-05-01 07:00:00', 0, true);
+        $good = $this->reading($user, '2026-06-02 09:05:00', 92_400, true);
+
+        $this->artisan('scale:purge-readings', [
+            '--email' => $user->email,
+            '--only-unstable' => true,
+            '--apply' => true,
+            '--force' => true,
+        ])
+            ->expectsOutputToContain('ALL DATES')
+            ->assertSuccessful();
+
+        $this->assertDatabaseMissing('scale_readings', ['id' => $junkJune->id]);
+        $this->assertDatabaseMissing('scale_readings', ['id' => $junkMay->id]);
+        $this->assertDatabaseHas('scale_readings', ['id' => $good->id]);
+    }
+
+    #[Test]
+    public function it_refuses_a_date_less_run_without_the_junk_filter(): void
+    {
+        $user = User::factory()->create();
+        $this->reading($user, '2026-06-02 09:04:10');
+
+        $this->artisan('scale:purge-readings', [
+            '--email' => $user->email,
+            '--apply' => true,
+            '--force' => true,
+        ])
+            ->expectsOutputToContain('--date (Y-m-d) is required')
+            ->assertFailed();
+
+        $this->assertDatabaseCount('scale_readings', 1);
+    }
+
+    #[Test]
     public function it_requires_exactly_one_identifier(): void
     {
         $user = User::factory()->create();
