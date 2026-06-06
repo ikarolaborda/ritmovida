@@ -25,6 +25,7 @@ return [
      */
     'locales' => [
         'pt_BR' => 'Português (Brasil)',
+        'nl_BE' => 'Nederlands (België)',
         'en' => 'English',
     ],
 

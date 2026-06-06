@@ -159,8 +159,27 @@ final class HealthCoachAgent
             ->implode("\n");
 
         return $base
+            ."\n\n## Language\n\n".$this->languageDirective()
             ."\n\n## User profile\n\n".($profileBlock !== '' ? $profileBlock : '- (profile not yet filled in — encourage them to do so on /profile)')
             .$this->memoryBlock();
+    }
+
+    /**
+     * The coach must answer in the user's chosen locale, not merely mirror the language of the last
+     * message. Falls back to the active app locale when the user has no explicit preference.
+     */
+    private function languageDirective(): string
+    {
+        $locale = $this->user->locale ?: app()->getLocale();
+
+        $language = match (true) {
+            str_starts_with($locale, 'pt') => 'Brazilian Portuguese (pt-BR)',
+            str_starts_with($locale, 'nl') => 'Belgian Dutch (Flemish, nl-BE)',
+            str_starts_with($locale, 'es') => 'Spanish',
+            default => 'English',
+        };
+
+        return "Always reply in {$language}, even if the user writes in another language.";
     }
 
     /**
