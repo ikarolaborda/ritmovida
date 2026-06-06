@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Subscriptions;
 
 use App\Http\Controllers\Api\V1\Subscriptions\Concerns\PresentsEntitlement;
-use App\Services\AppStore\EntitlementService;
+use App\Services\Entitlements\EntitlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 

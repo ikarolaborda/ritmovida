@@ -10,6 +10,7 @@ use App\Http\Requests\Api\V1\Subscriptions\VerifySubscriptionRequest;
 use App\Models\Subscription;
 use App\Services\AppStore\AppStoreJwsVerifier;
 use App\Services\AppStore\EntitlementService;
+use App\Services\Entitlements\EntitlementService as EntitlementSpine;
 use Illuminate\Http\JsonResponse;
 
 final class VerifySubscriptionController
@@ -19,6 +20,7 @@ final class VerifySubscriptionController
     public function __construct(
         private readonly AppStoreJwsVerifier $verifier,
         private readonly EntitlementService $entitlements,
+        private readonly EntitlementSpine $entitlementSpine,
     ) {}
 
     public function __invoke(VerifySubscriptionRequest $request): JsonResponse
@@ -46,7 +48,7 @@ final class VerifySubscriptionController
         $subscription = $this->entitlements->applyTransaction($user, $transaction);
 
         return response()->json([
-            'data' => $this->presentEntitlement($this->entitlements, $user, $subscription),
+            'data' => $this->presentEntitlement($this->entitlementSpine, $user, $subscription),
         ]);
     }
 }

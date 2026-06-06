@@ -29,6 +29,28 @@ final class SubscriptionStatusControllerTest extends TestCase
     }
 
     #[Test]
+    public function it_reports_a_web_paddle_subscriber_as_entitled_on_mobile(): void
+    {
+        // A user who paid on the web via Paddle (no Apple subscription) must read as entitled from the
+        // status endpoint the iOS client gates on — via the cross-platform entitlement spine, not the
+        // Apple-only source. The Apple display fields are legitimately null for such a user.
+        $user = User::factory()->create();
+        $user->customer()->create(['paddle_id' => 'ctm_x', 'name' => $user->name, 'email' => $user->email]);
+        $user->subscriptions()->create([
+            'type' => 'default',
+            'paddle_id' => 'sub_x',
+            'status' => 'active',
+            'ends_at' => null,
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/v1/subscriptions/status')
+            ->assertOk()
+            ->assertJsonPath('data.entitled', true)
+            ->assertJsonPath('data.status', null);
+    }
+
+    #[Test]
     public function it_returns_unentitled_for_a_user_without_a_subscription(): void
     {
         Sanctum::actingAs(User::factory()->create());
