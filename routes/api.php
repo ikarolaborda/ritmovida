@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Coach\CoachMemoryController;
 use App\Http\Controllers\Api\V1\Coach\ConversationController;
 use App\Http\Controllers\Api\V1\Coach\MessageController;
 use App\Http\Controllers\Api\V1\Coach\RecommendationController;
+use App\Http\Controllers\Api\V1\DailyActivityController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\GoalController;
@@ -68,6 +69,12 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('measurements', [MeasurementController::class, 'store'])
             ->middleware('ability:'.TokenAbility::MeasurementsWrite->value)
             ->name('measurements.store');
+
+        // Gross daily active-energy total (Apple Health "Move"), keyed on a local
+        // date. Same write scope as measurements — both are HealthKit-derived samples.
+        Route::post('daily-activity', DailyActivityController::class)
+            ->middleware('ability:'.TokenAbility::MeasurementsWrite->value)
+            ->name('daily-activity.store');
 
         // Read-only AI quota for the client usage meter (web parity). Pure read — never blocks or
         // records — so it is not behind the `subscribed` gate.

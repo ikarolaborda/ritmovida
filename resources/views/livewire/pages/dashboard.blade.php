@@ -1,14 +1,75 @@
 <?php
 
+use App\Actions\Health\GenerateEnergyBalanceInsight;
+use App\Enums\AiFeatureEnum;
 use App\Enums\GoalStatusEnum;
 use App\Models\ScaleReading;
+use App\Services\Ai\EnsureAiQuota;
+use App\Services\Health\EnergyBalanceService;
 use Livewire\Volt\Component;
 
 new class extends Component
 {
+    public ?string $energyInsight = null;
+
+    public ?string $insightNotice = null;
+
+    /**
+     * On-demand coach interpretation of today's deterministic energy balance.
+     * The numbers are always computed server-side; the AI only ever explains them,
+     * and every degraded path (no profile, no API key, quota reached, provider
+     * error) leaves the figures intact and shows a quiet notice instead.
+     */
+    public function generateInsight(
+        EnergyBalanceService $energyBalance,
+        EnsureAiQuota $quota,
+        GenerateEnergyBalanceInsight $insight,
+    ): void {
+        $this->energyInsight = null;
+        $this->insightNotice = null;
+
+        $user = auth()->user();
+        $balance = $energyBalance->forUser($user);
+
+        if (! $balance->balanceAvailable()) {
+            $this->insightNotice = __('Complete your profile to unlock the coach insight.');
+
+            return;
+        }
+
+        $provider = (string) config('heartbeat.coach.provider', 'openai');
+
+        if (blank(config('prism.providers.'.$provider.'.api_key'))) {
+            $this->insightNotice = __('AI coaching is not configured.');
+
+            return;
+        }
+
+        $decision = $quota->evaluate($user, AiFeatureEnum::CoachMessage);
+
+        if ($decision->shouldBlock()) {
+            $this->insightNotice = __('You have reached your AI usage limit for this month.');
+
+            return;
+        }
+
+        $text = $insight->execute($user, $balance);
+
+        if ($text === null) {
+            $this->insightNotice = __("The coach insight couldn't be generated right now.");
+
+            return;
+        }
+
+        $quota->recordInput($user, AiFeatureEnum::CoachMessage, 'energy-insight:'.now()->toDateString());
+        $this->energyInsight = $text;
+    }
+
     public function with(): array
     {
         $user = auth()->user();
+
+        $energy = app(EnergyBalanceService::class)->forUser($user);
 
         $latestReading = ScaleReading::query()
             ->where('user_id', $user->id)
@@ -16,12 +77,6 @@ new class extends Component
             ->with('bodyComposition')
             ->orderByDesc('measured_at')
             ->first();
-
-        $todaysKcal = $user->meals()
-            ->whereDate('logged_at', today())
-            ->with('items.food')
-            ->get()
-            ->sum(fn ($meal): int => $meal->totalCalories());
 
         $profile = $user->profile;
 
@@ -65,7 +120,7 @@ new class extends Component
             'bodyFat' => $latestReading?->bodyComposition?->body_fat_pct,
             'bodyScore' => $latestReading?->bodyComposition?->body_score,
             'weightSeries' => $weightSeries,
-            'todaysKcal' => $todaysKcal,
+            'energy' => $energy,
             'activeGoals' => $user->goals()
                 ->where('status', GoalStatusEnum::Active->value)
                 ->count(),
@@ -117,17 +172,70 @@ new class extends Component
         </flux:card>
 
         <flux:card>
-            <flux:subheading>{{ __("Today's kcal") }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ number_format($todaysKcal) }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">{{ $todaysKcal > 0 ? __('Logged today') : __('Log a meal to fill this in') }}</flux:text>
-        </flux:card>
-
-        <flux:card>
             <flux:subheading>{{ __('Active goals') }}</flux:subheading>
             <flux:heading size="lg" class="mt-1">{{ $activeGoals }}</flux:heading>
             <flux:text class="mt-1 text-sm text-zinc-500">{{ $activeGoals > 0 ? __('In progress') : __('Define one in Goals') }}</flux:text>
         </flux:card>
+
+        <flux:card>
+            <flux:subheading>{{ __("Today's kcal") }}</flux:subheading>
+            <flux:heading size="lg" class="mt-1">{{ number_format($energy->foodKcal) }}</flux:heading>
+            <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->foodKcal > 0 ? __('Eaten today') : __('Log a meal to fill this in') }}</flux:text>
+        </flux:card>
+
+        <flux:card>
+            <flux:subheading>{{ __('Exercise') }}</flux:subheading>
+            <flux:heading size="lg" class="mt-1">{{ number_format($energy->exerciseKcal) }} {{ __('kcal') }}</flux:heading>
+            <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->exerciseKcal > 0 ? __('Burned in workouts') : __('Log a workout to fill this in') }}</flux:text>
+        </flux:card>
+
+        <flux:card>
+            <flux:subheading>{{ __('Movement') }}</flux:subheading>
+            <flux:heading size="lg" class="mt-1">{{ number_format($energy->movementKcal) }} {{ __('kcal') }}</flux:heading>
+            <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->movementKcal > 0 ? __('Active energy outside workouts') : __('Sync your watch to fill this in') }}</flux:text>
+        </flux:card>
+
+        <flux:card>
+            <flux:subheading>{{ __('Energy balance') }}</flux:subheading>
+            @if ($energy->balanceAvailable())
+                <flux:heading size="lg" class="mt-1 {{ $energy->isDeficit() ? 'text-emerald-600' : 'text-amber-600' }}">
+                    {{ ($energy->balanceKcal > 0 ? '+' : '') . number_format($energy->balanceKcal) }} {{ __('kcal') }}
+                </flux:heading>
+                <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->isDeficit() ? __('Calorie deficit today') : __('Calorie surplus today') }}</flux:text>
+            @else
+                <flux:heading size="lg" class="mt-1">—</flux:heading>
+                <flux:text class="mt-1 text-sm text-zinc-500">{{ __('Add a scale reading to compute this') }}</flux:text>
+            @endif
+        </flux:card>
     </div>
+
+    <flux:card>
+        <flux:heading size="sm">{{ __('Calorie deficit') }}</flux:heading>
+        @if ($energy->balanceAvailable())
+            <flux:text class="mt-1 text-sm text-zinc-500">
+                {{ __('Eaten') }} {{ number_format($energy->foodKcal) }} {{ __('kcal') }}
+                &middot; {{ __('Burned') }} {{ number_format($energy->bmrKcal + $energy->activeKcal()) }} {{ __('kcal') }}
+                ({{ __('BMR') }} {{ number_format($energy->bmrKcal) }} + {{ __('exercise') }} {{ number_format($energy->exerciseKcal) }} + {{ __('movement') }} {{ number_format($energy->movementKcal) }})
+            </flux:text>
+
+            <div class="mt-4 flex items-center gap-3">
+                <flux:button size="sm" variant="primary" icon="sparkles" wire:click="generateInsight" wire:loading.attr="disabled" wire:target="generateInsight">
+                    {{ __('Get coach insight') }}
+                </flux:button>
+                <flux:text wire:loading wire:target="generateInsight" class="text-sm text-zinc-500">{{ __('Thinking…') }}</flux:text>
+            </div>
+
+            @if ($energyInsight)
+                <flux:callout class="mt-4" icon="sparkles">
+                    <flux:callout.text>{{ $energyInsight }}</flux:callout.text>
+                </flux:callout>
+            @elseif ($insightNotice)
+                <flux:text class="mt-3 text-sm text-zinc-500">{{ $insightNotice }}</flux:text>
+            @endif
+        @else
+            <flux:text class="mt-1 text-sm text-zinc-500">{{ __('Your calorie deficit compares what you eat against your resting burn plus exercise and movement. Add your profile and a scale reading to unlock it.') }}</flux:text>
+        @endif
+    </flux:card>
 
     <flux:card>
         <flux:heading size="sm">{{ __('Weight for reference') }}</flux:heading>
