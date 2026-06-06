@@ -16,6 +16,7 @@ final class AiFeatureEnumTest extends TestCase
         $this->assertSame('estimations', AiFeatureEnum::MealEstimate->pool());
         $this->assertSame('estimations', AiFeatureEnum::WorkoutSuggest->pool());
         $this->assertSame('coach_messages', AiFeatureEnum::CoachMessage->pool());
+        $this->assertSame('energy_insight', AiFeatureEnum::EnergyInsight->pool());
 
         $this->assertSame(
             [AiFeatureEnum::MealEstimate, AiFeatureEnum::WorkoutSuggest],
@@ -26,6 +27,7 @@ final class AiFeatureEnumTest extends TestCase
             AiFeatureEnum::WorkoutSuggest->poolFeatures(),
         );
         $this->assertSame([AiFeatureEnum::CoachMessage], AiFeatureEnum::CoachMessage->poolFeatures());
+        $this->assertSame([AiFeatureEnum::EnergyInsight], AiFeatureEnum::EnergyInsight->poolFeatures());
     }
 
     #[Test]
@@ -34,10 +36,12 @@ final class AiFeatureEnumTest extends TestCase
         config([
             'heartbeat.subscriptions.free.estimations_limit' => 7,
             'heartbeat.subscriptions.free.coach_messages_limit' => 3,
+            'heartbeat.subscriptions.free.energy_insight_limit' => 2,
         ]);
 
         $this->assertSame(7, AiFeatureEnum::MealEstimate->freeLimit());
         $this->assertSame(7, AiFeatureEnum::WorkoutSuggest->freeLimit());
         $this->assertSame(3, AiFeatureEnum::CoachMessage->freeLimit());
+        $this->assertSame(2, AiFeatureEnum::EnergyInsight->freeLimit());
     }
 }

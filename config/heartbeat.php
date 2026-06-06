@@ -135,6 +135,7 @@ return [
         'free' => [
             'estimations_limit' => (int) env('AI_FREE_ESTIMATIONS_LIMIT', 10),
             'coach_messages_limit' => (int) env('AI_FREE_COACH_MESSAGES_LIMIT', 15),
+            'energy_insight_limit' => (int) env('AI_FREE_ENERGY_INSIGHT_LIMIT', 3),
         ],
 
         // Paid fair-use cap per pool. Entitled users are NOT unlimited: they get a generous monthly
@@ -144,6 +145,7 @@ return [
         'paid' => [
             'estimations_limit' => (int) env('AI_PAID_ESTIMATIONS_LIMIT', 1000),
             'coach_messages_limit' => (int) env('AI_PAID_COACH_MESSAGES_LIMIT', 1000),
+            'energy_insight_limit' => (int) env('AI_PAID_ENERGY_INSIGHT_LIMIT', 1000),
         ],
 
         // Observe-only cost telemetry. Interim per-call cost ESTIMATES (USD) used solely to size the
@@ -155,6 +157,7 @@ return [
             'cost_per_call' => [
                 'estimations' => (float) env('AI_COST_PER_ESTIMATION_USD', 0.002),
                 'coach_messages' => (float) env('AI_COST_PER_COACH_MESSAGE_USD', 0.01),
+                'energy_insight' => (float) env('AI_COST_PER_ENERGY_INSIGHT_USD', 0.01),
             ],
         ],
         'products' => array_values(array_filter(array_map(

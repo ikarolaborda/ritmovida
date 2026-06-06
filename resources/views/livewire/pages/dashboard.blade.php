@@ -45,7 +45,7 @@ new class extends Component
             return;
         }
 
-        $decision = $quota->evaluate($user, AiFeatureEnum::CoachMessage);
+        $decision = $quota->evaluate($user, AiFeatureEnum::EnergyInsight);
 
         if ($decision->shouldBlock()) {
             $this->insightNotice = __('You have reached your AI usage limit for this month.');
@@ -61,7 +61,7 @@ new class extends Component
             return;
         }
 
-        $quota->recordInput($user, AiFeatureEnum::CoachMessage, 'energy-insight:'.now()->toDateString());
+        $quota->recordInput($user, AiFeatureEnum::EnergyInsight, 'energy-insight:'.now()->toDateString());
         $this->energyInsight = $text;
     }
 

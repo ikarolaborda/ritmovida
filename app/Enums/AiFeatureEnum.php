@@ -14,6 +14,7 @@ enum AiFeatureEnum: string
     case MealEstimate = 'meal_estimate';
     case WorkoutSuggest = 'workout_suggest';
     case CoachMessage = 'coach_message';
+    case EnergyInsight = 'energy_insight';
 
     /**
      * The quota pool this feature draws from. Features in the same pool share one monthly limit.
@@ -23,6 +24,7 @@ enum AiFeatureEnum: string
         return match ($this) {
             self::MealEstimate, self::WorkoutSuggest => 'estimations',
             self::CoachMessage => 'coach_messages',
+            self::EnergyInsight => 'energy_insight',
         };
     }
 
@@ -35,6 +37,7 @@ enum AiFeatureEnum: string
     {
         return match ($this->pool()) {
             'estimations' => [self::MealEstimate, self::WorkoutSuggest],
+            'energy_insight' => [self::EnergyInsight],
             default => [self::CoachMessage],
         };
     }

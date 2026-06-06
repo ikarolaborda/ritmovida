@@ -93,6 +93,28 @@ final class DashboardEnergyTest extends TestCase
     }
 
     #[Test]
+    public function it_gates_the_insight_for_a_free_user_over_the_strict_monthly_limit(): void
+    {
+        app()->setLocale('en');
+        config([
+            'heartbeat.coach.provider' => 'openai',
+            'prism.providers.openai.api_key' => 'sk-test-present',
+            'heartbeat.subscriptions.enforce' => true,
+            'heartbeat.subscriptions.free.energy_insight_limit' => 0,
+        ]);
+
+        $user = $this->userWithBmr(1_500);
+        $this->actingAs($user);
+
+        Volt::test('pages.dashboard')
+            ->call('generateInsight')
+            ->assertSet('energyInsight', null)
+            ->assertSet('insightNotice', 'You have reached your AI usage limit for this month.');
+
+        $this->assertDatabaseCount('ai_usages', 0);
+    }
+
+    #[Test]
     public function it_notices_an_incomplete_profile_before_attempting_the_insight(): void
     {
         app()->setLocale('en');

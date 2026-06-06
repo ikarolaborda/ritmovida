@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\Coach\MessageController;
 use App\Http\Controllers\Api\V1\Coach\RecommendationController;
 use App\Http\Controllers\Api\V1\DailyActivityController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
+use App\Http\Controllers\Api\V1\EnergyBalanceController;
 use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\HistoryController;
@@ -79,6 +80,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         // Read-only AI quota for the client usage meter (web parity). Pure read — never blocks or
         // records — so it is not behind the `subscribed` gate.
         Route::get('ai/quota', AiQuotaController::class)->name('ai.quota');
+
+        // Today's deterministic energy balance (exercise/movement/deficit) for the mobile
+        // dashboard. Pure read, not AI — outside the `subscribed` gate so free users see it.
+        Route::get('energy-balance', EnergyBalanceController::class)->name('energy-balance.show');
 
         // AI meal estimate (review-then-save; nothing persisted here). Declared before the
         // meals resource so the literal segment can't be captured by a resource param.
