@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'water_ml',
     'sleep_minutes',
     'steps',
+    'active_energy_kcal',
     'mood',
     'notes',
 ])]
@@ -35,6 +36,7 @@ class DailyLog extends Model
             'water_ml' => 'integer',
             'sleep_minutes' => 'integer',
             'steps' => 'integer',
+            'active_energy_kcal' => 'integer',
             'mood' => MoodEnum::class,
         ];
     }
