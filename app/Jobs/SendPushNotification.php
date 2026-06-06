@@ -29,6 +29,7 @@ final class SendPushNotification implements ShouldQueue
         public readonly string $title,
         public readonly string $body,
         public readonly array $data = [],
+        public readonly bool $silent = false,
     ) {}
 
     public function handle(PushNotifier $notifier): void
@@ -36,6 +37,12 @@ final class SendPushNotification implements ShouldQueue
         $user = User::query()->find($this->userId);
 
         if ($user === null) {
+            return;
+        }
+
+        if ($this->silent) {
+            $notifier->notifySilent($user, $this->data);
+
             return;
         }
 

@@ -21,15 +21,36 @@ final class PushNotifier
      */
     public function notify(User $user, string $title, string $body, array $data = []): array
     {
+        return $this->deliver($user, $this->payload($title, $body, $data), 'alert', 10);
+    }
+
+    /**
+     * Content-available (silent) push: wakes the app in the background with no UI.
+     * Used by the end-of-day Apple Watch import trigger. APNs requires a background
+     * push to use the 'background' push type and priority 5.
+     *
+     * @param  array<string, mixed>  $data  custom (non-`aps`) payload keys
+     * @return list<array{device_token_id: int, ok: bool, status: int, reason: ?string, pruned: bool}>
+     */
+    public function notifySilent(User $user, array $data = []): array
+    {
+        return $this->deliver($user, $this->silentPayload($data), 'background', 5);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{device_token_id: int, ok: bool, status: int, reason: ?string, pruned: bool}>
+     */
+    private function deliver(User $user, array $payload, string $pushType, int $priority): array
+    {
         if (! $this->apns->isActive()) {
             return [];
         }
 
-        $payload = $this->payload($title, $body, $data);
         $results = [];
 
         foreach ($user->deviceTokens()->get() as $deviceToken) {
-            $result = $this->apns->send($deviceToken->token, $payload);
+            $result = $this->apns->send($deviceToken->token, $payload, $pushType, $priority);
 
             if ($result['disabled']) {
                 break;
@@ -80,6 +101,19 @@ final class PushNotifier
                     'body' => $body,
                 ],
                 'sound' => 'default',
+            ],
+        ], $data);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function silentPayload(array $data): array
+    {
+        return array_merge([
+            'aps' => [
+                'content-available' => 1,
             ],
         ], $data);
     }
