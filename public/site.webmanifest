@@ -1,6 +1,6 @@
 {
-    "name": "Heartbeat",
-    "short_name": "Heartbeat",
+    "name": "Ritmovida",
+    "short_name": "Ritmovida",
     "description": "Personal health & body-composition tracker for the Mi Scale 2.",
     "start_url": "/dashboard",
     "display": "standalone",

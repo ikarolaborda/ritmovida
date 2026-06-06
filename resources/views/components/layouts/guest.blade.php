@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ $title ?? config('app.name', 'Heartbeat') }}</title>
+        <title>{{ $title ?? config('app.name', 'Ritmovida') }}</title>
 
         @include('partials.favicons')
 
@@ -19,7 +19,7 @@
                     <div class="flex size-12 items-center justify-center rounded-full bg-rose-500/10">
                         <x-app-logo class="size-7" />
                     </div>
-                    <flux:heading size="xl">{{ config('app.name', 'Heartbeat') }}</flux:heading>
+                    <flux:heading size="xl">{{ config('app.name', 'Ritmovida') }}</flux:heading>
                     <flux:text class="text-center text-zinc-500">{{ __('Your daily health companion.') }}</flux:text>
                 </div>
 

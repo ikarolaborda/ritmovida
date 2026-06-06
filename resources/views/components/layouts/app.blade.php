@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ $title ?? config('app.name', 'Heartbeat') }}</title>
+        <title>{{ $title ?? config('app.name', 'Ritmovida') }}</title>
 
         @include('partials.favicons')
 
@@ -19,7 +19,7 @@
 
             <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2 px-2 py-3">
                 <x-app-logo class="size-7" />
-                <span class="text-lg font-semibold tracking-tight">Heartbeat</span>
+                <span class="text-lg font-semibold tracking-tight">Ritmovida</span>
             </a>
 
             <flux:navlist variant="outline">
@@ -55,7 +55,7 @@
         <flux:header container class="lg:hidden">
             <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
             <flux:spacer />
-            <flux:brand href="{{ route('dashboard') }}" name="Heartbeat" wire:navigate />
+            <flux:brand href="{{ route('dashboard') }}" name="Ritmovida" wire:navigate />
         </flux:header>
 
         <flux:main container>

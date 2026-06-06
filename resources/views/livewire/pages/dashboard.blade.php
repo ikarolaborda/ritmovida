@@ -296,7 +296,7 @@ new class extends Component
 
     <flux:card>
         <flux:heading>{{ __('Get started') }}</flux:heading>
-        <flux:text class="mt-1">{{ __('A few quick steps to make Heartbeat useful.') }}</flux:text>
+        <flux:text class="mt-1">{{ __('A few quick steps to make Ritmovida useful.') }}</flux:text>
         <ul class="mt-4 space-y-2 text-sm">
             <li class="flex items-start gap-2"><flux:icon.scale class="size-4 text-rose-500" />{{ __('Pair your Xiaomi Mi Body Composition Scale 2 in') }} <flux:link :href="route('measurements.index')" wire:navigate>{{ __('Measurements') }}</flux:link>.</li>
             <li class="flex items-start gap-2"><flux:icon.flag class="size-4 text-rose-500" />{{ __('Define a goal in') }} <flux:link :href="route('goals.index')" wire:navigate>{{ __('Goals') }}</flux:link>.</li>
