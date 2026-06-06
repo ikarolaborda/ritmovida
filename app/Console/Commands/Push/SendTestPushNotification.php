@@ -15,7 +15,7 @@ class SendTestPushNotification extends Command
      */
     protected $signature = 'push:test
                             {user : Email or ID of the user to notify}
-                            {--title=Heartbeat : Notification title}
+                            {--title=Ritmovida : Notification title}
                             {--body=Push notifications are working. : Notification body}';
 
     /**

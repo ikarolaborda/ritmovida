@@ -103,7 +103,7 @@ final class ResolveAppleUser
     private function createUser(AppleIdentity $identity, ?string $name): User
     {
         $user = new User;
-        $user->name = $name ?? 'Heartbeat user';
+        $user->name = $name ?? 'Ritmovida user';
         // Apple omits email after the first login and may hand back a private-relay address; the
         // synthetic fallback only satisfies the not-null+unique column — it is not a contact address.
         $user->email = $identity->email ?? $identity->sub.User::SYNTHETIC_APPLE_EMAIL_SUFFIX;
