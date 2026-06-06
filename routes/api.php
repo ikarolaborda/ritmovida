@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\Coach\RecommendationController;
 use App\Http\Controllers\Api\V1\DailyActivityController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\EnergyBalanceController;
+use App\Http\Controllers\Api\V1\EnergyBalanceInsightController;
 use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\HistoryController;
@@ -84,6 +85,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         // Today's deterministic energy balance (exercise/movement/deficit) for the mobile
         // dashboard. Pure read, not AI — outside the `subscribed` gate so free users see it.
         Route::get('energy-balance', EnergyBalanceController::class)->name('energy-balance.show');
+
+        // AI interpretation of the energy balance — gated like the other mobile AI surfaces.
+        Route::post('energy-balance/insight', EnergyBalanceInsightController::class)
+            ->middleware('subscribed')
+            ->name('energy-balance.insight');
 
         // AI meal estimate (review-then-save; nothing persisted here). Declared before the
         // meals resource so the literal segment can't be captured by a resource param.
