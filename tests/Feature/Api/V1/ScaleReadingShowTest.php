@@ -74,4 +74,39 @@ final class ScaleReadingShowTest extends TestCase
         $this->assertNotNull($bmi);
         $this->assertIsFloat($bmi);
     }
+
+    #[Test]
+    public function it_exposes_the_full_body_composition_detail_with_gauges(): void
+    {
+        $user = User::factory()->create();
+        Profile::factory()->for($user)->create([
+            'sex' => 'male',
+            'dob' => '1990-01-01',
+            'height_cm' => 180,
+        ]);
+        Sanctum::actingAs($user);
+
+        $reading = ScaleReading::factory()->for($user)->create([
+            'weight_g' => 95_000,
+            'impedance_ohm' => 520,
+        ]);
+        app(RecalculateBodyComposition::class)->forReading($reading->fresh(), $user->profile);
+
+        $bc = $this->getJson('/api/v1/scale-readings/'.$reading->id)
+            ->assertOk()
+            ->json('data.body_composition');
+
+        foreach (['protein_pct', 'body_score', 'ideal_weight_g', 'body_type', 'body_type_label', 'gauges'] as $key) {
+            $this->assertArrayHasKey($key, $bc);
+        }
+
+        $this->assertNotEmpty($bc['gauges']);
+
+        $bmiGauge = collect($bc['gauges'])->firstWhere('key', 'bmi');
+        $this->assertNotNull($bmiGauge);
+        $this->assertIsFloat($bmiGauge['value']);
+        $this->assertNotEmpty($bmiGauge['bands']);
+        $this->assertArrayHasKey('color', $bmiGauge['bands'][0]);
+        $this->assertContains($bmiGauge['status'], ['low', 'normal', 'increased', 'high']);
+    }
 }
