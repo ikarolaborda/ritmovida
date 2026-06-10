@@ -100,6 +100,39 @@ final class BodyCompositionCalculatorTest extends TestCase
     }
 
     #[Test]
+    public function it_derives_fat_free_mass_and_ffmi_with_a_profile(): void
+    {
+        Carbon::setTestNow('2026-05-24');
+        $profile = $this->profile(SexEnum::Male, dob: '1990-01-01', heightCm: 180);
+
+        $result = $this->calculator->estimate(weightGrams: 80_000, impedanceOhm: 500, profile: $profile);
+
+        $expectedFfmG = (int) round(80_000 * (100.0 - $result['body_fat_pct']) / 100.0);
+        $this->assertSame($expectedFfmG, $result['fat_free_mass_g']);
+
+        $expectedFfmi = round(($expectedFfmG / 1000.0) / (1.8 * 1.8), 1);
+        $this->assertSame($expectedFfmi, $result['ffmi']);
+
+        // At exactly 1.80 m the Kouri height correction is zero.
+        $this->assertSame($expectedFfmi, $result['ffmi_normalized']);
+    }
+
+    #[Test]
+    public function it_normalizes_ffmi_for_shorter_statures(): void
+    {
+        Carbon::setTestNow('2026-05-24');
+        $profile = $this->profile(SexEnum::Male, dob: '1990-01-01', heightCm: 170);
+
+        $result = $this->calculator->estimate(weightGrams: 80_000, impedanceOhm: 500, profile: $profile);
+
+        $ffmKg = $result['fat_free_mass_g'] / 1000.0;
+        $rawFfmi = $ffmKg / (1.7 * 1.7);
+
+        $this->assertSame(round($rawFfmi + 6.3 * (1.8 - 1.7), 1), $result['ffmi_normalized']);
+        $this->assertGreaterThan($result['ffmi'], $result['ffmi_normalized']);
+    }
+
+    #[Test]
     public function it_leaves_derived_metrics_null_without_a_profile(): void
     {
         $result = $this->calculator->estimate(weightGrams: 80_000, impedanceOhm: 500, profile: null);
@@ -108,6 +141,9 @@ final class BodyCompositionCalculatorTest extends TestCase
         $this->assertNull($result['ideal_weight_g']);
         $this->assertNull($result['body_type']);
         $this->assertNull($result['body_score']);
+        $this->assertNull($result['fat_free_mass_g']);
+        $this->assertNull($result['ffmi']);
+        $this->assertNull($result['ffmi_normalized']);
     }
 
     #[Test]

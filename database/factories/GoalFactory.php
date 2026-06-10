@@ -31,6 +31,7 @@ class GoalFactory extends Factory
             'target_value' => match ($type) {
                 GoalTypeEnum::Weight => fake()->randomFloat(2, 50, 100),
                 GoalTypeEnum::BodyFat => fake()->randomFloat(2, 10, 25),
+                GoalTypeEnum::MuscleMass => fake()->randomFloat(2, 35, 65),
                 GoalTypeEnum::Steps => fake()->numberBetween(5_000, 15_000),
                 GoalTypeEnum::Calories => fake()->numberBetween(1_500, 3_000),
                 GoalTypeEnum::Sleep => fake()->numberBetween(360, 540),

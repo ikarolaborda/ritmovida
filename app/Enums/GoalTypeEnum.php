@@ -8,6 +8,7 @@ enum GoalTypeEnum: string
 {
     case Weight = 'weight';
     case BodyFat = 'body_fat';
+    case MuscleMass = 'muscle_mass';
     case Steps = 'steps';
     case Calories = 'calories';
     case Sleep = 'sleep';
@@ -19,6 +20,7 @@ enum GoalTypeEnum: string
         return match ($this) {
             self::Weight => 'kg',
             self::BodyFat => '%',
+            self::MuscleMass => 'kg',
             self::Steps => 'steps',
             self::Calories => 'kcal',
             self::Sleep => 'minutes',
@@ -32,6 +34,7 @@ enum GoalTypeEnum: string
         return match ($this) {
             self::Weight => __('Weight'),
             self::BodyFat => __('Body fat'),
+            self::MuscleMass => __('Muscle mass'),
             self::Steps => __('Steps'),
             self::Calories => __('Calories'),
             self::Sleep => __('Sleep'),
@@ -47,17 +50,20 @@ enum GoalTypeEnum: string
     public function isPointMetric(): bool
     {
         return match ($this) {
-            self::Weight, self::BodyFat => true,
+            self::Weight, self::BodyFat, self::MuscleMass => true,
             default => false,
         };
     }
 
     /**
-     * 'lower_is_better' for reduction targets (weight, body fat); otherwise the
-     * user accumulates toward the target.
+     * 'lower_is_better' for reduction targets (weight, body fat). Muscle mass is
+     * a point metric the user builds UP toward; accumulate metrics also grow.
      */
     public function direction(): string
     {
-        return $this->isPointMetric() ? 'lower_is_better' : 'higher_is_better';
+        return match ($this) {
+            self::Weight, self::BodyFat => 'lower_is_better',
+            default => 'higher_is_better',
+        };
     }
 }

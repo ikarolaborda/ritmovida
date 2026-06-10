@@ -37,6 +37,38 @@ final class BodyMetricGuideTest extends TestCase
     }
 
     #[Test]
+    public function it_classifies_normalized_ffmi_by_sex(): void
+    {
+        // 19.3 is normal for a man but already great for a woman.
+        $this->assertSame('normal', BodyMetricGuide::classify('ffmi_normalized', 19.3, SexEnum::Male));
+        $this->assertSame('great', BodyMetricGuide::classify('ffmi_normalized', 19.3, SexEnum::Female));
+
+        // Above the natural ceiling flags as high, not "better".
+        $this->assertSame('high', BodyMetricGuide::classify('ffmi_normalized', 25.5, SexEnum::Male));
+    }
+
+    #[Test]
+    public function it_computes_a_lean_preserving_target_weight_range(): void
+    {
+        // FFM 64.5 kg, male band 14–17%: 64.5/0.86 ≈ 75.0 kg to 64.5/0.83 ≈ 77.7 kg.
+        $range = BodyMetricGuide::targetWeightRangeGrams(64_500, SexEnum::Male);
+
+        $this->assertSame(75_000, $range['min_g']);
+        $this->assertSame(77_700, $range['max_g']);
+        $this->assertSame(14.0, $range['body_fat_pct_min']);
+        $this->assertSame(17.0, $range['body_fat_pct_max']);
+        $this->assertLessThan($range['max_g'], $range['min_g']);
+    }
+
+    #[Test]
+    public function it_returns_no_target_range_without_fat_free_mass_or_sex(): void
+    {
+        $this->assertNull(BodyMetricGuide::targetWeightRangeGrams(null, SexEnum::Male));
+        $this->assertNull(BodyMetricGuide::targetWeightRangeGrams(0, SexEnum::Male));
+        $this->assertNull(BodyMetricGuide::targetWeightRangeGrams(64_500, null));
+    }
+
+    #[Test]
     public function it_scores_a_healthy_profile_higher_than_an_unhealthy_one(): void
     {
         $healthy = BodyMetricGuide::bodyScore([

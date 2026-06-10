@@ -45,12 +45,19 @@ class ScaleReadingResource extends JsonResource
                     'water_pct' => $this->asFloat($bc?->water_pct),
                     'protein_pct' => $this->asFloat($bc?->protein_pct),
                     'muscle_mass_g' => $bc?->muscle_mass_g,
+                    'fat_free_mass_g' => $bc?->fat_free_mass_g,
+                    'ffmi' => $this->asFloat($bc?->ffmi),
+                    'ffmi_normalized' => $this->asFloat($bc?->ffmi_normalized),
                     'bone_mass_g' => $bc?->bone_mass_g,
                     'bmr_kcal' => $bc?->bmr_kcal,
                     'metabolic_age' => $bc?->metabolic_age,
                     'visceral_fat' => $this->asFloat($bc?->visceral_fat),
                     'body_score' => $bc?->body_score,
                     'ideal_weight_g' => $bc?->ideal_weight_g,
+                    // Lean-preserving alternative to the height-only BMI-22
+                    // reference: the weight band that keeps current fat-free
+                    // mass inside the sex-default target body-fat band.
+                    'target_weight_range' => BodyMetricGuide::targetWeightRangeGrams($bc?->fat_free_mass_g, $sex),
                     'body_type' => $bc?->body_type,
                     'body_type_label' => $this->bodyTypeLabel($bc?->body_type),
                     // The server owns the medical thresholds; clients render the gauge bars from these
@@ -79,6 +86,7 @@ class ScaleReadingResource extends JsonResource
             ['water_pct', '%'],
             ['protein_pct', '%'],
             ['visceral_fat', ''],
+            ['ffmi_normalized', ''],
         ];
 
         $gauges = [];

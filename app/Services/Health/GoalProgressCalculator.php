@@ -15,8 +15,8 @@ use Carbon\CarbonInterface;
 /**
  * Computes a goal's progress from real tracked data.
  *
- * Two metric kinds (see GoalTypeEnum): POINT metrics (weight, body fat) report
- * the current state vs target as a direction-aware comparison with no bar;
+ * Two metric kinds (see GoalTypeEnum): POINT metrics (weight, body fat, muscle
+ * mass) report the current state vs target as a direction-aware comparison with no bar;
  * ACCUMULATE metrics (calories, steps, water, sleep, workout frequency) report
  * an aggregate within the goal's current period window and a 0–100% bar.
  */
@@ -58,10 +58,13 @@ final class GoalProgressCalculator
         [$current, $asOf] = match ($goal->type->value) {
             'weight' => $this->latestWeightKg($goal),
             'body_fat' => $this->latestBodyFat($goal),
+            'muscle_mass' => $this->latestMuscleMassKg($goal),
             default => [null, null],
         };
 
-        $achieved = $current !== null && $current <= $target;
+        $achieved = $current !== null && ($goal->type->direction() === 'lower_is_better'
+            ? $current <= $target
+            : $current >= $target);
 
         return [
             ...$base,
@@ -147,6 +150,23 @@ final class GoalProgressCalculator
         $fat = $reading?->bodyComposition?->body_fat_pct;
 
         return [$fat !== null ? (float) $fat : null, $reading?->measured_at?->toDateString()];
+    }
+
+    /**
+     * @return array{0: float|null, 1: string|null}
+     */
+    private function latestMuscleMassKg(Goal $goal): array
+    {
+        $reading = ScaleReading::query()
+            ->where('user_id', $goal->user_id)
+            ->whereHas('bodyComposition', fn ($query) => $query->whereNotNull('muscle_mass_g'))
+            ->with('bodyComposition')
+            ->orderByDesc('measured_at')
+            ->first();
+
+        $muscle = $reading?->bodyComposition?->muscle_mass_g;
+
+        return [$muscle !== null ? round($muscle / 1000, 2) : null, $reading?->measured_at?->toDateString()];
     }
 
     private function caloriesForWindow(Goal $goal, CarbonInterface $start, CarbonInterface $end): float

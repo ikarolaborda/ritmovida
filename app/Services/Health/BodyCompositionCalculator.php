@@ -22,6 +22,9 @@ use App\Models\Profile;
  *     water_pct: float|null,
  *     protein_pct: float|null,
  *     muscle_mass_g: int|null,
+ *     fat_free_mass_g: int|null,
+ *     ffmi: float|null,
+ *     ffmi_normalized: float|null,
  *     bone_mass_g: int|null,
  *     bmr_kcal: int|null,
  *     metabolic_age: int|null,
@@ -58,6 +61,8 @@ final class BodyCompositionCalculator
         $bodyFatPct = $this->bodyFatPercentage($weightKg, $heightCm, $ageYears, $sex, $impedanceOhm);
         $waterPct = $this->waterPercentage($bodyFatPct, $sex);
         $muscleMassG = $this->muscleMassGrams($weightGrams, $bodyFatPct);
+        $fatFreeMassG = $this->fatFreeMassGrams($weightGrams, $bodyFatPct);
+        [$ffmi, $ffmiNormalized] = $this->fatFreeMassIndices($fatFreeMassG, $heightCm);
         $boneMassG = $this->boneMassGrams($weightGrams, $sex);
         $proteinPct = $this->proteinPercentage($weightGrams, $bodyFatPct, $waterPct, $boneMassG);
         $visceralFat = $this->visceralFat($bmi, $ageYears, $sex);
@@ -85,6 +90,9 @@ final class BodyCompositionCalculator
             'water_pct' => $waterValue,
             'protein_pct' => $proteinValue,
             'muscle_mass_g' => $muscleMassG,
+            'fat_free_mass_g' => $fatFreeMassG,
+            'ffmi' => $ffmi,
+            'ffmi_normalized' => $ffmiNormalized,
             'bone_mass_g' => $boneMassG,
             'bmr_kcal' => $bmr !== null ? (int) round($bmr) : null,
             'metabolic_age' => $metabolicAge,
@@ -177,6 +185,34 @@ final class BodyCompositionCalculator
         $leanFraction = (100.0 - $bodyFatPct) / 100.0;
 
         return (int) round($weightGrams * $leanFraction * 0.85);
+    }
+
+    private function fatFreeMassGrams(int $weightGrams, ?float $bodyFatPct): ?int
+    {
+        if ($bodyFatPct === null) {
+            return null;
+        }
+
+        return (int) round($weightGrams * (100.0 - $bodyFatPct) / 100.0);
+    }
+
+    /**
+     * FFMI = fat-free mass (kg) / height (m)². The normalized variant adds the
+     * Kouri et al. (1995) correction of 6.3 × (1.8 − height) so values are
+     * comparable across statures. Fitness reference numbers, not diagnoses.
+     *
+     * @return array{0: float|null, 1: float|null}
+     */
+    private function fatFreeMassIndices(?int $fatFreeMassG, ?float $heightCm): array
+    {
+        if ($fatFreeMassG === null || $heightCm === null || $heightCm <= 0) {
+            return [null, null];
+        }
+
+        $heightM = $heightCm / 100.0;
+        $ffmi = ($fatFreeMassG / 1000.0) / ($heightM * $heightM);
+
+        return [round($ffmi, 1), round($ffmi + 6.3 * (1.8 - $heightM), 1)];
     }
 
     private function boneMassGrams(int $weightGrams, ?SexEnum $sex): ?int
@@ -281,6 +317,9 @@ final class BodyCompositionCalculator
             'water_pct' => null,
             'protein_pct' => null,
             'muscle_mass_g' => null,
+            'fat_free_mass_g' => null,
+            'ffmi' => null,
+            'ffmi_normalized' => null,
             'bone_mass_g' => null,
             'bmr_kcal' => null,
             'metabolic_age' => null,

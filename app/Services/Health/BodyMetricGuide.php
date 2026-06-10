@@ -88,6 +88,22 @@ final class BodyMetricGuide
                 ['increased', 10.0, 15.0, 'amber'],
                 ['high', 15.0, null, 'rose'],
             ],
+            // Normalized FFMI fitness references (Kouri et al. 1995): untrained
+            // averages, trained range, and the ~25 natural ceiling for men.
+            // These are fitness anchors, not health thresholds.
+            'ffmi_normalized' => $female
+                ? [
+                    ['low', null, 14.0, 'sky'],
+                    ['normal', 14.0, 16.0, 'emerald'],
+                    ['great', 16.0, 20.0, 'sky'],
+                    ['high', 20.0, null, 'amber'],
+                ]
+                : [
+                    ['low', null, 18.0, 'sky'],
+                    ['normal', 18.0, 20.0, 'emerald'],
+                    ['great', 20.0, 25.0, 'sky'],
+                    ['high', 25.0, null, 'amber'],
+                ],
             default => [],
         };
     }
@@ -105,6 +121,7 @@ final class BodyMetricGuide
             'water_pct' => [35.0, 75.0],
             'protein_pct' => [10.0, 26.0],
             'visceral_fat' => [1.0, 20.0],
+            'ffmi_normalized' => [12.0, 28.0],
             default => [0.0, 100.0],
         };
     }
@@ -125,6 +142,47 @@ final class BodyMetricGuide
         }
 
         return null;
+    }
+
+    /**
+     * Default target body-fat band (ACE "fitness" anchors) used for the
+     * lean-preserving weight range: a band, not a single number, because the
+     * underlying body-fat estimate is BIA-derived and noisy.
+     *
+     * @return array{0: float, 1: float}
+     */
+    public static function targetBodyFatBand(?SexEnum $sex): array
+    {
+        return match ($sex) {
+            SexEnum::Female => [21.0, 24.0],
+            SexEnum::Male => [14.0, 17.0],
+            default => [18.0, 21.0],
+        };
+    }
+
+    /**
+     * Weight range that would keep the given fat-free mass while landing inside
+     * the sex-default target body-fat band: weight = FFM / (1 − bf). Unlike the
+     * height-only BMI-22 reference, this respects how much lean mass the user
+     * actually carries — and rises if they gain muscle. Rounded to 100 g to
+     * avoid implying precision the scale estimate cannot support.
+     *
+     * @return array{min_g: int, max_g: int, body_fat_pct_min: float, body_fat_pct_max: float}|null
+     */
+    public static function targetWeightRangeGrams(?int $fatFreeMassG, ?SexEnum $sex): ?array
+    {
+        if ($fatFreeMassG === null || $fatFreeMassG <= 0 || $sex === null) {
+            return null;
+        }
+
+        [$bfMin, $bfMax] = self::targetBodyFatBand($sex);
+
+        return [
+            'min_g' => (int) (round($fatFreeMassG / (1 - $bfMin / 100.0) / 100) * 100),
+            'max_g' => (int) (round($fatFreeMassG / (1 - $bfMax / 100.0) / 100) * 100),
+            'body_fat_pct_min' => $bfMin,
+            'body_fat_pct_max' => $bfMax,
+        ];
     }
 
     /**

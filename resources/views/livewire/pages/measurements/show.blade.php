@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\GoalStatusEnum;
+use App\Enums\GoalTypeEnum;
+use App\Models\Goal;
 use App\Models\ScaleReading;
 use App\Services\Health\BodyMetricGuide;
 use Livewire\Volt\Component;
@@ -25,7 +28,40 @@ new class extends Component
             'bodyType' => $bc?->body_type,
             'gauges' => $bc !== null ? $this->buildGauges($bc, $sex) : [],
             'stats' => $bc !== null ? $this->buildStats($bc) : [],
+            'targetRange' => $this->targetRange($bc, $sex),
         ];
+    }
+
+    /**
+     * Lean-preserving target band, shown only when the user is explicitly
+     * working on recomposition (an active muscle-mass or body-fat goal) so the
+     * default detail page stays uncluttered for everyone else.
+     *
+     * @return array{min_kg: float, max_kg: float, bf_min: float, bf_max: float}|null
+     */
+    private function targetRange(?\App\Models\BodyComposition $bc, ?\App\Enums\SexEnum $sex): ?array
+    {
+        $range = BodyMetricGuide::targetWeightRangeGrams($bc?->fat_free_mass_g, $sex);
+
+        if ($range === null || ! $this->hasRecompositionGoal()) {
+            return null;
+        }
+
+        return [
+            'min_kg' => round($range['min_g'] / 1000, 1),
+            'max_kg' => round($range['max_g'] / 1000, 1),
+            'bf_min' => $range['body_fat_pct_min'],
+            'bf_max' => $range['body_fat_pct_max'],
+        ];
+    }
+
+    private function hasRecompositionGoal(): bool
+    {
+        return Goal::query()
+            ->where('user_id', auth()->id())
+            ->where('status', GoalStatusEnum::Active->value)
+            ->whereIn('type', [GoalTypeEnum::MuscleMass->value, GoalTypeEnum::BodyFat->value])
+            ->exists();
     }
 
     /**
@@ -41,6 +77,7 @@ new class extends Component
             ['key' => 'water_pct', 'label' => __('Water'), 'unit' => '%', 'value' => $bc->water_pct],
             ['key' => 'protein_pct', 'label' => __('Protein'), 'unit' => '%', 'value' => $bc->protein_pct],
             ['key' => 'visceral_fat', 'label' => __('Visceral fat'), 'unit' => '', 'value' => $bc->visceral_fat],
+            ['key' => 'ffmi_normalized', 'label' => __('FFMI (normalized)'), 'unit' => '', 'value' => $bc->ffmi_normalized],
         ];
 
         $gauges = [];
@@ -70,10 +107,16 @@ new class extends Component
     {
         return [
             ['label' => __('Muscle'), 'value' => $bc->muscle_mass_g !== null ? round($bc->muscle_mass_g / 1000, 2) : null, 'unit' => 'kg'],
+            ['label' => __('Fat-free mass'), 'value' => $bc->fat_free_mass_g !== null ? round($bc->fat_free_mass_g / 1000, 1) : null, 'unit' => 'kg'],
             ['label' => __('Bone mass'), 'value' => $bc->bone_mass_g !== null ? round($bc->bone_mass_g / 1000, 2) : null, 'unit' => 'kg'],
             ['label' => __('Basal metabolism'), 'value' => $bc->bmr_kcal, 'unit' => 'kcal'],
             ['label' => __('Metabolic age'), 'value' => $bc->metabolic_age, 'unit' => __('years')],
-            ['label' => __('Ideal weight'), 'value' => $bc->ideal_weight_g !== null ? round($bc->ideal_weight_g / 1000, 1) : null, 'unit' => 'kg'],
+            [
+                'label' => __('Reference weight (BMI 22)'),
+                'value' => $bc->ideal_weight_g !== null ? round($bc->ideal_weight_g / 1000, 1) : null,
+                'unit' => 'kg',
+                'hint' => __('Height-based population reference, not a personal target.'),
+            ],
         ];
     }
 
@@ -161,8 +204,17 @@ new class extends Component
                 />
             @endforeach
 
+            @if ($targetRange !== null)
+                <x-metric-stat
+                    :label="__('Target weight range')"
+                    :value="number_format($targetRange['min_kg'], 1).'–'.number_format($targetRange['max_kg'], 1)"
+                    unit="kg"
+                    :hint="__('Keeps your current lean mass at a :min–:max% body-fat band. Estimated from scale readings — best used for trends.', ['min' => $targetRange['bf_min'], 'max' => $targetRange['bf_max']])"
+                />
+            @endif
+
             @foreach ($stats as $stat)
-                <x-metric-stat :label="$stat['label']" :value="$stat['value']" :unit="$stat['unit']" />
+                <x-metric-stat :label="$stat['label']" :value="$stat['value']" :unit="$stat['unit']" :hint="$stat['hint'] ?? null" />
             @endforeach
         </div>
     @endif

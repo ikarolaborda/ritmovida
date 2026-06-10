@@ -34,6 +34,8 @@ final class GetRecentMeasurementsTool
                         'body_fat_pct' => $r->bodyComposition?->body_fat_pct,
                         'water_pct' => $r->bodyComposition?->water_pct,
                         'muscle_mass_g' => $r->bodyComposition?->muscle_mass_g,
+                        'fat_free_mass_g' => $r->bodyComposition?->fat_free_mass_g,
+                        'ffmi_normalized' => $r->bodyComposition?->ffmi_normalized,
                         'bmr_kcal' => $r->bodyComposition?->bmr_kcal,
                         'bmi' => $r->bodyComposition?->bmi,
                     ])
