@@ -5,6 +5,7 @@ use App\Enums\AiFeatureEnum;
 use App\Enums\GoalStatusEnum;
 use App\Models\ScaleReading;
 use App\Services\Ai\EnsureAiQuota;
+use App\Services\Health\DeficitProjectionService;
 use App\Services\Health\EnergyBalanceService;
 use Livewire\Volt\Component;
 
@@ -22,6 +23,7 @@ new class extends Component
      */
     public function generateInsight(
         EnergyBalanceService $energyBalance,
+        DeficitProjectionService $projectionService,
         EnsureAiQuota $quota,
         GenerateEnergyBalanceInsight $insight,
     ): void {
@@ -29,7 +31,8 @@ new class extends Component
         $this->insightNotice = null;
 
         $user = auth()->user();
-        $balance = $energyBalance->forUser($user);
+        $history = $energyBalance->historyForUser($user);
+        $balance = $history->today()->balance;
 
         if (! $balance->balanceAvailable()) {
             $this->insightNotice = __('Complete your profile to unlock the coach insight.');
@@ -53,7 +56,7 @@ new class extends Component
             return;
         }
 
-        $text = $insight->execute($user, $balance);
+        $text = $insight->execute($user, $balance, $projectionService->forUser($user, $history));
 
         if ($text === null) {
             $this->insightNotice = __("The coach insight couldn't be generated right now.");
@@ -69,7 +72,14 @@ new class extends Component
     {
         $user = auth()->user();
 
-        $energy = app(EnergyBalanceService::class)->forUser($user);
+        $energyHistory = app(EnergyBalanceService::class)->historyForUser($user);
+        $projection = app(DeficitProjectionService::class)->forUser($user, $energyHistory);
+        $energy = $energyHistory->today()->balance;
+
+        $deficitSeries = array_map(fn ($day): array => [
+            't' => \Illuminate\Support\Carbon::parse($day->date)->format('M j'),
+            'kcal' => $day->balance->balanceKcal,
+        ], $energyHistory->days);
 
         $latestReading = ScaleReading::query()
             ->where('user_id', $user->id)
@@ -121,6 +131,8 @@ new class extends Component
             'bodyScore' => $latestReading?->bodyComposition?->body_score,
             'weightSeries' => $weightSeries,
             'energy' => $energy,
+            'projection' => $projection,
+            'deficitSeries' => $deficitSeries,
             'activeGoals' => $user->goals()
                 ->where('status', GoalStatusEnum::Active->value)
                 ->count(),
@@ -236,6 +248,85 @@ new class extends Component
             <flux:text class="mt-1 text-sm text-zinc-500">{{ __('Your calorie deficit compares what you eat against your resting burn plus exercise and movement. Add your profile and a scale reading to unlock it.') }}</flux:text>
         @endif
     </flux:card>
+
+    <flux:card>
+        <flux:heading size="sm">{{ __('Deficit history') }}</flux:heading>
+
+        @if ($projection->trendAvailable)
+            <flux:text class="mt-1 text-sm text-zinc-500">
+                @if ($projection->avgDailyBalanceKcal < 0)
+                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily deficit — about :rate kg per week.', ['days' => $projection->eligibleDays, 'kcal' => number_format(abs($projection->avgDailyBalanceKcal)), 'rate' => number_format(abs($projection->weeklyKgRate), 1)]) }}
+                @else
+                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily surplus — about :rate kg per week of gain.', ['days' => $projection->eligibleDays, 'kcal' => number_format(abs($projection->avgDailyBalanceKcal)), 'rate' => number_format(abs($projection->weeklyKgRate), 1)]) }}
+                @endif
+
+                @if ($projection->etaDate !== null)
+                    {{ __('Keep this rate and you would reach :target kg around :date.', ['target' => number_format($projection->goalTargetKg, 1), 'date' => \Illuminate\Support\Carbon::parse($projection->etaDate)->translatedFormat('M j, Y')]) }}
+                @endif
+            </flux:text>
+        @else
+            <flux:text class="mt-1 text-sm text-zinc-500">
+                {{ __('Log your meals on at least 7 of the last 21 days to unlock your deficit trend and weight projections.') }}
+            </flux:text>
+        @endif
+
+        @if ($projection->todayAvailable && $projection->remainingKcalToday !== null)
+            <flux:text class="mt-2 text-sm">
+                @if ($projection->remainingKcalToday >= 0)
+                    {{ __('Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.', ['left' => number_format($projection->remainingKcalToday), 'deficit' => number_format($projection->todayRequiredDeficitKcal)]) }}
+                @else
+                    {{ __('Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.', ['over' => number_format(abs($projection->remainingKcalToday)), 'deficit' => number_format($projection->todayRequiredDeficitKcal), 'hours' => $projection->exerciseHoursToOffset]) }}
+                @endif
+            </flux:text>
+        @endif
+
+        <div class="mt-4 h-56">
+            <canvas id="deficit-history" wire:ignore></canvas>
+        </div>
+
+        <flux:text class="mt-2 text-xs text-zinc-400">
+            {{ __('Projections are estimates based on ~7,700 kcal per kg of body weight — not medical advice.') }}
+        </flux:text>
+    </flux:card>
+
+    @script
+    <script>
+        const deficitCanvas = document.getElementById('deficit-history');
+        const deficitSeries = @js($deficitSeries);
+
+        if (deficitCanvas && window.Chart && deficitSeries.length) {
+            new window.Chart(deficitCanvas, {
+                type: 'bar',
+                data: {
+                    labels: deficitSeries.map(point => point.t),
+                    datasets: [{
+                        data: deficitSeries.map(point => point.kcal),
+                        backgroundColor: deficitSeries.map(point =>
+                            point.kcal !== null && point.kcal < 0 ? 'rgba(16, 185, 129, 0.7)' : 'rgba(245, 158, 11, 0.7)'
+                        ),
+                        borderRadius: 2,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (item) => item.raw === null ? '' : Number(item.raw).toLocaleString() + ' kcal',
+                            },
+                        },
+                    },
+                    scales: {
+                        y: { ticks: { callback: (value) => Number(value).toLocaleString() } },
+                        x: { ticks: { maxTicksLimit: 10 } },
+                    },
+                },
+            });
+        }
+    </script>
+    @endscript
 
     <flux:card>
         <flux:heading size="sm">{{ __('Weight for reference') }}</flux:heading>

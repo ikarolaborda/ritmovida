@@ -190,4 +190,117 @@ final class EnergyBalanceServiceTest extends TestCase
 
         Carbon::setTestNow();
     }
+
+    private function logMealKcalOn(User $user, int $kcal, Carbon $when): void
+    {
+        $food = Food::factory()->create(['kcal_per_100g' => $kcal]);
+        $meal = Meal::factory()->for($user)->create(['logged_at' => $when]);
+        MealItem::factory()->create(['meal_id' => $meal->id, 'food_id' => $food->id, 'grams' => 100]);
+    }
+
+    #[Test]
+    public function it_builds_a_day_by_day_history_bucketed_on_local_days(): void
+    {
+        $user = User::factory()->create();
+
+        $reading = ScaleReading::factory()->for($user)->create([
+            'weight_g' => 70_000,
+            'measured_at' => now()->subDays(20),
+        ]);
+        BodyComposition::factory()->for($user)->create(['scale_reading_id' => $reading->id, 'bmr_kcal' => 1_500]);
+
+        $this->logMealKcalOn($user, 1_200, now()->subDays(2));
+        $this->logMealKcalOn($user, 1_800, now());
+        Workout::factory()->for($user)->create(['started_at' => now()->subDays(2), 'calories_kcal' => 300, 'source' => null]);
+
+        $history = $this->service()->historyForUser($user, 7);
+
+        $this->assertSame(7, $history->windowDays);
+        $this->assertCount(7, $history->days);
+
+        $twoDaysAgo = $history->days[4];
+        $this->assertSame(now()->subDays(2)->toDateString(), $twoDaysAgo->date);
+        $this->assertSame(1_200, $twoDaysAgo->balance->foodKcal);
+        $this->assertSame(300, $twoDaysAgo->balance->exerciseKcal);
+        // 1200 - (1500 + 300) = -600.
+        $this->assertSame(-600, $twoDaysAgo->balance->balanceKcal);
+
+        $today = $history->today();
+        $this->assertSame(now()->toDateString(), $today->date);
+        $this->assertSame(1_800, $today->balance->foodKcal);
+
+        // A day with nothing logged still appears, with the known BMR.
+        $emptyDay = $history->days[0];
+        $this->assertSame(0, $emptyDay->balance->foodKcal);
+        $this->assertFalse($emptyDay->hasFood());
+        $this->assertTrue($emptyDay->balance->balanceAvailable());
+    }
+
+    #[Test]
+    public function it_uses_the_bmr_known_at_each_day_end_in_history(): void
+    {
+        $user = User::factory()->create();
+
+        $older = ScaleReading::factory()->for($user)->create([
+            'weight_g' => 72_000,
+            'measured_at' => now()->subDays(5),
+        ]);
+        BodyComposition::factory()->for($user)->create(['scale_reading_id' => $older->id, 'bmr_kcal' => 1_500]);
+
+        $newer = ScaleReading::factory()->for($user)->create([
+            'weight_g' => 70_000,
+            'measured_at' => now()->subDays(1),
+        ]);
+        BodyComposition::factory()->for($user)->create(['scale_reading_id' => $newer->id, 'bmr_kcal' => 1_600]);
+
+        $history = $this->service()->historyForUser($user, 10);
+
+        $byDate = [];
+
+        foreach ($history->days as $day) {
+            $byDate[$day->date] = $day->balance->bmrKcal;
+        }
+
+        // Before the first reading there is no BMR at all — balance honestly unknown.
+        $this->assertNull($byDate[now()->subDays(8)->toDateString()]);
+        // Between the readings, history keeps the BMR known on that day.
+        $this->assertSame(1_500, $byDate[now()->subDays(3)->toDateString()]);
+        // From the newer reading onward, the newer BMR applies.
+        $this->assertSame(1_600, $byDate[now()->toDateString()]);
+    }
+
+    #[Test]
+    public function it_nets_healthkit_workout_energy_per_day_in_history(): void
+    {
+        $user = $this->userWithBmr(1_500);
+
+        Workout::factory()->for($user)->healthKit()->create(['started_at' => now()->subDays(1), 'calories_kcal' => 400]);
+        DailyLog::factory()->for($user)->create([
+            'logged_on' => now()->subDays(1)->toDateString(),
+            'active_energy_kcal' => 1_000,
+        ]);
+        DailyLog::factory()->for($user)->create([
+            'logged_on' => now()->toDateString(),
+            'active_energy_kcal' => 300,
+        ]);
+
+        $history = $this->service()->historyForUser($user, 7);
+
+        $yesterday = $history->days[5];
+        $this->assertSame(400, $yesterday->balance->exerciseKcal);
+        // Yesterday's Move total nets out only yesterday's HealthKit workout.
+        $this->assertSame(600, $yesterday->balance->movementKcal);
+
+        // Today's Move total has no workout to net out.
+        $this->assertSame(300, $history->today()->balance->movementKcal);
+    }
+
+    #[Test]
+    public function it_clamps_the_history_window_to_between_7_and_90_days(): void
+    {
+        $user = User::factory()->create();
+
+        $this->assertSame(7, $this->service()->historyForUser($user, 1)->windowDays);
+        $this->assertSame(90, $this->service()->historyForUser($user, 365)->windowDays);
+    }
 }

@@ -348,5 +348,13 @@
     "for personalized recommendations.": "voor gepersonaliseerde aanbevelingen.",
     "movement": "verplaatsing",
     "or": "of",
-    "years": "jaar"
+    "years": "jaar",
+    "Deficit history": "Tekortgeschiedenis",
+    "Across :days fully logged days you averaged a :kcal kcal daily deficit — about :rate kg per week.": "Over :days volledig gelogde dagen had je gemiddeld een dagelijks tekort van :kcal kcal — ongeveer :rate kg per week.",
+    "Across :days fully logged days you averaged a :kcal kcal daily surplus — about :rate kg per week of gain.": "Over :days volledig gelogde dagen had je gemiddeld een dagelijks overschot van :kcal kcal — ongeveer :rate kg gewichtstoename per week.",
+    "Keep this rate and you would reach :target kg around :date.": "Hou dit tempo aan en je bereikt :target kg rond :date.",
+    "Log your meals on at least 7 of the last 21 days to unlock your deficit trend and weight projections.": "Log je maaltijden op minstens 7 van de laatste 21 dagen om je tekorttrend en gewichtsprojecties te ontgrendelen.",
+    "Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.": "Vandaag kan je nog ongeveer :left kcal eten en binnen je streefdoel van :deficit kcal tekort blijven.",
+    "Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.": "Vandaag zit je ongeveer :over kcal boven je streefdoel van :deficit kcal tekort — ongeveer :hours u beweging zou dat compenseren.",
+    "Projections are estimates based on ~7,700 kcal per kg of body weight — not medical advice.": "Projecties zijn schattingen op basis van ~7.700 kcal per kg lichaamsgewicht — geen medisch advies."
 }

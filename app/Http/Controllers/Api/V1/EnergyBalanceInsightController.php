@@ -8,6 +8,7 @@ use App\Actions\Health\GenerateEnergyBalanceInsight;
 use App\Enums\AiFeatureEnum;
 use App\Http\Controllers\Api\V1\Concerns\ChecksCoachAiAvailability;
 use App\Services\Ai\EnsureAiQuota;
+use App\Services\Health\DeficitProjectionService;
 use App\Services\Health\EnergyBalanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ final class EnergyBalanceInsightController
 
     public function __construct(
         private readonly EnergyBalanceService $energyBalance,
+        private readonly DeficitProjectionService $projection,
         private readonly GenerateEnergyBalanceInsight $insight,
         private readonly EnsureAiQuota $quota,
     ) {}
@@ -47,7 +49,9 @@ final class EnergyBalanceInsightController
             return response()->json($decision->toArray(), JsonResponse::HTTP_TOO_MANY_REQUESTS);
         }
 
-        $text = $this->insight->execute($user, $balance);
+        $history = $this->energyBalance->historyForUser($user);
+
+        $text = $this->insight->execute($user, $balance, $this->projection->forUser($user, $history));
 
         if ($text === null) {
             return response()->json(['data' => ['ai_available' => true, 'insight' => null]]);

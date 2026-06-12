@@ -348,5 +348,13 @@
     "Complete your profile to unlock the coach insight.": "Complete seu perfil para desbloquear a análise do coach.",
     "AI coaching is not configured.": "O coach de IA não está configurado.",
     "You have reached your AI usage limit for this month.": "Você atingiu seu limite de uso de IA neste mês.",
-    "The coach insight couldn't be generated right now.": "Não foi possível gerar a análise do coach agora."
+    "The coach insight couldn't be generated right now.": "Não foi possível gerar a análise do coach agora.",
+    "Deficit history": "Histórico de déficit",
+    "Across :days fully logged days you averaged a :kcal kcal daily deficit — about :rate kg per week.": "Em :days dias totalmente registrados você manteve um déficit médio de :kcal kcal por dia — cerca de :rate kg por semana.",
+    "Across :days fully logged days you averaged a :kcal kcal daily surplus — about :rate kg per week of gain.": "Em :days dias totalmente registrados você manteve um superávit médio de :kcal kcal por dia — cerca de :rate kg de ganho por semana.",
+    "Keep this rate and you would reach :target kg around :date.": "Mantendo esse ritmo, você alcançaria :target kg por volta de :date.",
+    "Log your meals on at least 7 of the last 21 days to unlock your deficit trend and weight projections.": "Registre suas refeições em pelo menos 7 dos últimos 21 dias para desbloquear sua tendência de déficit e as projeções de peso.",
+    "Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.": "Hoje você ainda pode comer cerca de :left kcal e manter sua meta de déficit de :deficit kcal.",
+    "Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.": "Hoje você passou cerca de :over kcal da sua meta de déficit de :deficit kcal — aproximadamente :hours h de exercício compensariam.",
+    "Projections are estimates based on ~7,700 kcal per kg of body weight — not medical advice.": "As projeções são estimativas baseadas em ~7.700 kcal por kg de peso corporal — não são orientação médica."
 }

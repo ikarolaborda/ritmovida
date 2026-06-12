@@ -7,6 +7,7 @@ namespace App\Agents\HealthCoach;
 use App\Agents\HealthCoach\Tools\ForgetAboutUserTool;
 use App\Agents\HealthCoach\Tools\GetActiveGoalsTool;
 use App\Agents\HealthCoach\Tools\GetDailyLogsTool;
+use App\Agents\HealthCoach\Tools\GetEnergyBalanceHistoryTool;
 use App\Agents\HealthCoach\Tools\GetMealSummaryTool;
 use App\Agents\HealthCoach\Tools\GetMedicationsTool;
 use App\Agents\HealthCoach\Tools\GetRecentMeasurementsTool;
@@ -132,6 +133,7 @@ final class HealthCoachAgent
             (new GetMealSummaryTool($this->user))(),
             (new GetWorkoutSummaryTool($this->user))(),
             (new GetActiveGoalsTool($this->user))(),
+            (new GetEnergyBalanceHistoryTool($this->user))(),
             (new GetMedicationsTool($this->user))(),
             (new LogRecommendationTool($this->user))(),
             (new RememberAboutUserTool($this->user))(),
