@@ -6,7 +6,12 @@ return [
         'middleware' => [],
         'enabled' => env('PRISM_SERVER_ENABLED', false),
     ],
-    'request_timeout' => env('PRISM_REQUEST_TIMEOUT', 30), // The timeout for requests in seconds.
+    /*
+     * Coach turns stream up to 6 tool steps in one HTTP request; the 30s vendor
+     * default cut the socket mid-SSE ("Unable to read from stream"). 120s stays
+     * inside the SSE wrapper's 130s execution/lock budget.
+     */
+    'request_timeout' => env('PRISM_REQUEST_TIMEOUT', 120),
     'providers' => [
         'openai' => [
             'url' => env('OPENAI_URL', 'https://api.openai.com/v1'),

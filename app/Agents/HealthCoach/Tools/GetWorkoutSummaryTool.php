@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach\Tools;
 
+use App\Agents\HealthCoach\Tools\Concerns\GuardsToolFailures;
 use App\Models\User;
 use App\Models\Workout;
 use Prism\Prism\Facades\Tool;
@@ -11,6 +12,8 @@ use Prism\Prism\Tool as BaseTool;
 
 final class GetWorkoutSummaryTool
 {
+    use GuardsToolFailures;
+
     public function __construct(private readonly User $user) {}
 
     public function __invoke(): BaseTool
@@ -18,7 +21,7 @@ final class GetWorkoutSummaryTool
         return Tool::as('get_workout_summary')
             ->for("Summarize the user's workouts in the requested window: count, total active minutes, average RPE, and breakdown by exercise category.")
             ->withNumberParameter('days', 'How many days back to aggregate (1–60).', required: false)
-            ->using(function (?int $days = null): string {
+            ->using(fn (?int $days = null): string => $this->guard('get_workout_summary', function () use ($days): string {
                 $window = max(1, min(60, $days ?? 7));
 
                 $workouts = Workout::query()
@@ -73,6 +76,6 @@ final class GetWorkoutSummaryTool
                     'sets_by_category' => $byCategory,
                     'workouts' => $list,
                 ], JSON_THROW_ON_ERROR);
-            });
+            }));
     }
 }

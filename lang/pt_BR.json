@@ -356,5 +356,6 @@
     "Log your meals on at least 7 of the last 21 days to unlock your deficit trend and weight projections.": "Registre suas refeições em pelo menos 7 dos últimos 21 dias para desbloquear sua tendência de déficit e as projeções de peso.",
     "Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.": "Hoje você ainda pode comer cerca de :left kcal e manter sua meta de déficit de :deficit kcal.",
     "Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.": "Hoje você passou cerca de :over kcal da sua meta de déficit de :deficit kcal — aproximadamente :hours h de exercício compensariam.",
-    "Projections are estimates based on ~7,700 kcal per kg of body weight — not medical advice.": "As projeções são estimativas baseadas em ~7.700 kcal por kg de peso corporal — não são orientação médica."
+    "Projections are estimates based on ~7,700 kcal per kg of body weight — not medical advice.": "As projeções são estimativas baseadas em ~7.700 kcal por kg de peso corporal — não são orientação médica.",
+    "Retry": "Tentar novamente"
 }

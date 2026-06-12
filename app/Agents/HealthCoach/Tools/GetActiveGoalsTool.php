@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach\Tools;
 
+use App\Agents\HealthCoach\Tools\Concerns\GuardsToolFailures;
 use App\Enums\GoalStatusEnum;
 use App\Models\Goal;
 use App\Models\User;
@@ -13,13 +14,15 @@ use Prism\Prism\Tool as BaseTool;
 
 final class GetActiveGoalsTool
 {
+    use GuardsToolFailures;
+
     public function __construct(private readonly User $user) {}
 
     public function __invoke(): BaseTool
     {
         return Tool::as('get_active_goals')
             ->for("Return the user's currently-active goals with live progress: type, target value with unit, current value, progress percent (null for weight/body-fat which are state not accumulation), whether achieved, period, dates.")
-            ->using(function (): string {
+            ->using(fn (): string => $this->guard('get_active_goals', function (): string {
                 $calculator = app(GoalProgressCalculator::class);
 
                 $goals = Goal::query()
@@ -48,6 +51,6 @@ final class GetActiveGoalsTool
                     'count' => count($goals),
                     'goals' => $goals,
                 ], JSON_THROW_ON_ERROR);
-            });
+            }));
     }
 }

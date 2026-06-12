@@ -115,15 +115,16 @@ final class StreamCoachReplyController
                 Log::error('coach.sse_failed', [
                     'user_id' => $conversation->user_id,
                     'conversation_id' => $conversation->id,
+                    'exception' => $exception::class,
                     'error' => $exception->getMessage(),
                 ]);
 
-                CoachMessage::query()->create([
-                    'coach_conversation_id' => $conversation->id,
-                    'role' => 'assistant',
-                    'content' => __("I couldn't reach the coach service: :error", ['error' => $exception->getMessage()]),
-                ]);
-
+                /*
+                 * Persist NOTHING on failure: the unanswered user message stays
+                 * last, so a retry regenerates instead of being blocked by an
+                 * error bubble frozen into the history (which also leaked raw
+                 * exception text to the user).
+                 */
                 $frame(json_encode(['message' => __('I couldn\'t reach the coach service.')], JSON_THROW_ON_ERROR), 'error');
             } finally {
                 $lock->release();

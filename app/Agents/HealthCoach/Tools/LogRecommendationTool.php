@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach\Tools;
 
+use App\Agents\HealthCoach\Tools\Concerns\GuardsToolFailures;
 use App\Enums\AiRecommendationKindEnum;
 use App\Models\AiRecommendation;
 use App\Models\User;
@@ -14,6 +15,8 @@ use Prism\Prism\Tool as BaseTool;
 
 final class LogRecommendationTool
 {
+    use GuardsToolFailures;
+
     public function __construct(private readonly User $user) {}
 
     public function __invoke(): BaseTool
@@ -30,7 +33,7 @@ final class LogRecommendationTool
                 ),
                 required: false,
             )
-            ->using(function (string $title, string $body_md, ?array $source_urls = null): string {
+            ->using(fn (string $title, string $body_md, ?array $source_urls = null): string => $this->guard('log_recommendation', function () use ($title, $body_md, $source_urls): string {
                 $rec = AiRecommendation::query()->create([
                     'user_id' => $this->user->id,
                     'kind' => AiRecommendationKindEnum::Adhoc->value,
@@ -44,6 +47,6 @@ final class LogRecommendationTool
                     'logged' => true,
                     'recommendation_id' => $rec->id,
                 ], JSON_THROW_ON_ERROR);
-            });
+            }));
     }
 }

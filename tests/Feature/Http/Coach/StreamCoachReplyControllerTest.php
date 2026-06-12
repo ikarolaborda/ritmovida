@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Http\Coach;
 
+use App\Models\AiUsage;
 use App\Models\CoachConversation;
 use App\Models\CoachMessage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use PHPUnit\Framework\Attributes\Test;
 use Prism\Prism\Facades\Prism;
 use Prism\Prism\Testing\TextResponseFake;
@@ -63,6 +65,31 @@ final class StreamCoachReplyControllerTest extends TestCase
             ->where('coach_conversation_id', $conversation->id)
             ->where('role', 'assistant')
             ->count());
+    }
+
+    #[Test]
+    public function it_persists_nothing_and_emits_an_error_frame_when_generation_fails(): void
+    {
+        $user = User::factory()->create();
+        $conversation = $this->conversationWithPendingUserMessage($user);
+
+        // Force a throw inside the generation path (stand-in for any
+        // transport/runtime failure, e.g. a mid-stream timeout).
+        File::partialMock()
+            ->shouldReceive('get')
+            ->with(resource_path('agents/health-coach.system.md'))
+            ->andThrow(new \RuntimeException('Unable to read from stream'));
+
+        $response = $this->actingAs($user)->post(route('coach.reply_stream', $conversation));
+
+        $response->assertOk();
+        $this->assertStringContainsString('event: error', $response->streamedContent());
+
+        // Nothing is persisted: no error bubble (which used to leak raw exception
+        // text and block regeneration), and the unanswered user message stays
+        // last so a retry can re-run the turn. The failed call is never metered.
+        $this->assertSame(0, CoachMessage::query()->where('role', 'assistant')->count());
+        $this->assertSame(0, AiUsage::query()->count());
     }
 
     #[Test]

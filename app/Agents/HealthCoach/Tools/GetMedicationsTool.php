@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach\Tools;
 
+use App\Agents\HealthCoach\Tools\Concerns\GuardsToolFailures;
 use App\Models\Medication;
 use App\Models\User;
 use Prism\Prism\Facades\Tool;
@@ -11,13 +12,15 @@ use Prism\Prism\Tool as BaseTool;
 
 final class GetMedicationsTool
 {
+    use GuardsToolFailures;
+
     public function __construct(private readonly User $user) {}
 
     public function __invoke(): BaseTool
     {
         return Tool::as('get_medications')
             ->for("Return the user's active medications, hormonal therapies, and supplements (name, category, active substance, dose, form, posology). Use this to account for treatments that affect body composition, metabolism, or weight.")
-            ->using(function (): string {
+            ->using(fn (): string => $this->guard('get_medications', function (): string {
                 $medications = Medication::query()
                     ->where('user_id', $this->user->id)
                     ->active()
@@ -39,6 +42,6 @@ final class GetMedicationsTool
                     'count' => count($medications),
                     'medications' => $medications,
                 ], JSON_THROW_ON_ERROR);
-            });
+            }));
     }
 }

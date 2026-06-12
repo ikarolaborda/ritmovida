@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach\Tools;
 
+use App\Agents\HealthCoach\Tools\Concerns\GuardsToolFailures;
 use App\Models\DailyLog;
 use App\Models\User;
 use Prism\Prism\Facades\Tool;
@@ -11,6 +12,8 @@ use Prism\Prism\Tool as BaseTool;
 
 final class GetDailyLogsTool
 {
+    use GuardsToolFailures;
+
     public function __construct(private readonly User $user) {}
 
     public function __invoke(): BaseTool
@@ -18,7 +21,7 @@ final class GetDailyLogsTool
         return Tool::as('get_daily_logs')
             ->for("Return the user's daily wellbeing log entries (water_ml, sleep_minutes, steps, mood, notes). Defaults to the last 7 days.")
             ->withNumberParameter('days', 'How many days back to look (1–60).', required: false)
-            ->using(function (?int $days = null): string {
+            ->using(fn (?int $days = null): string => $this->guard('get_daily_logs', function () use ($days): string {
                 $window = max(1, min(60, $days ?? 7));
 
                 $rows = DailyLog::query()
@@ -41,6 +44,6 @@ final class GetDailyLogsTool
                     'count' => count($rows),
                     'logs' => $rows,
                 ], JSON_THROW_ON_ERROR);
-            });
+            }));
     }
 }

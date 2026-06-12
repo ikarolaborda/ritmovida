@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Livewire\Coach;
 
 use App\Models\CoachConversation;
+use App\Models\CoachMessage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
@@ -38,6 +39,43 @@ final class ChatComponentTest extends TestCase
             ->call('startNewConversation');
 
         $this->assertGreaterThanOrEqual(2, CoachConversation::query()->where('user_id', $user->id)->count());
+    }
+
+    #[Test]
+    public function it_renders_assistant_messages_as_sanitized_markdown(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $conversation = CoachConversation::query()->create(['user_id' => $user->id, 'title' => 'T']);
+        CoachMessage::query()->create([
+            'coach_conversation_id' => $conversation->id,
+            'role' => 'assistant',
+            'content' => "**Plano**\n\n- Beba água\n- Caminhe\n\n<script>alert(1)</script>",
+        ]);
+
+        Volt::test('coach.chat')
+            ->assertSeeHtml('<strong>Plano</strong>')
+            ->assertSeeHtml('<li>Beba água</li>')
+            ->assertDontSeeHtml('<script>');
+    }
+
+    #[Test]
+    public function it_keeps_user_messages_as_escaped_plain_text(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $conversation = CoachConversation::query()->create(['user_id' => $user->id, 'title' => 'T']);
+        CoachMessage::query()->create([
+            'coach_conversation_id' => $conversation->id,
+            'role' => 'user',
+            'content' => '<b>**not** rendered</b>',
+        ]);
+
+        Volt::test('coach.chat')
+            ->assertDontSeeHtml('<b>')
+            ->assertSee('<b>**not** rendered</b>');
     }
 
     #[Test]

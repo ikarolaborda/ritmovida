@@ -121,11 +121,16 @@ new class extends Component
                     ])>
                         {{ $message->role === 'assistant' ? 'HC' : strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}
                     </div>
-                    <div @class([
-                        'max-w-[80%] rounded-2xl px-4 py-2 text-sm leading-relaxed whitespace-pre-wrap',
-                        'bg-rose-50 text-zinc-900 dark:bg-rose-500/10 dark:text-zinc-100' => $message->role === 'assistant',
-                        'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100' => $message->role === 'user',
-                    ])>{{ $message->content }}</div>
+                    @if ($message->role === 'assistant')
+                        {{-- Coach replies are Markdown (the system prompt asks for it). Rendered
+                             server-side with raw HTML stripped and unsafe links disallowed, so
+                             only the coach's own formatting ever reaches the page. --}}
+                        <div class="max-w-[80%] space-y-2 rounded-2xl bg-rose-50 px-4 py-2 text-sm leading-relaxed text-zinc-900 dark:bg-rose-500/10 dark:text-zinc-100 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-rose-300 [&_blockquote]:pl-3 [&_code]:rounded [&_code]:bg-rose-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs dark:[&_code]:bg-rose-500/20 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-rose-100 [&_pre]:p-2 dark:[&_pre]:bg-rose-500/20 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5">
+                            {!! \Illuminate\Support\Str::markdown($message->content, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}
+                        </div>
+                    @else
+                        <div class="max-w-[80%] rounded-2xl bg-zinc-100 px-4 py-2 text-sm leading-relaxed whitespace-pre-wrap text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">{{ $message->content }}</div>
+                    @endif
                 </div>
             @empty
                 <flux:text class="text-center text-sm text-zinc-500">
@@ -138,11 +143,20 @@ new class extends Component
             <div x-show="streaming || buffer.length" class="flex gap-3" style="display: none;">
                 <div class="flex size-8 shrink-0 items-center justify-center rounded-full bg-rose-500 text-xs font-medium text-white">HC</div>
                 <div class="max-w-[80%] rounded-2xl bg-rose-50 px-4 py-2 text-sm leading-relaxed whitespace-pre-wrap text-zinc-900 dark:bg-rose-500/10 dark:text-zinc-100">
-                    <span x-text="buffer"></span><span x-show="streaming" class="ml-0.5 inline-block animate-pulse">▍</span>
+                    {{-- Thinking dots until the first token arrives, then the live text. --}}
+                    <span x-show="streaming && ! buffer.length" class="inline-flex items-center gap-1 py-1">
+                        <span class="size-1.5 animate-bounce rounded-full bg-rose-400"></span>
+                        <span class="size-1.5 animate-bounce rounded-full bg-rose-400 [animation-delay:120ms]"></span>
+                        <span class="size-1.5 animate-bounce rounded-full bg-rose-400 [animation-delay:240ms]"></span>
+                    </span>
+                    <span x-text="buffer"></span><span x-show="streaming && buffer.length" class="ml-0.5 inline-block animate-pulse">▍</span>
                 </div>
             </div>
 
-            <div x-show="error" x-text="error" class="text-sm text-rose-500" style="display: none;"></div>
+            <div x-show="error" class="flex items-center gap-3" style="display: none;">
+                <span x-text="error" class="text-sm text-rose-500"></span>
+                <flux:button size="xs" variant="ghost" x-on:click="retry()">{{ __('Retry') }}</flux:button>
+            </div>
         </div>
 
         <form wire:submit="send" class="border-t border-zinc-200 pt-3 dark:border-zinc-800">

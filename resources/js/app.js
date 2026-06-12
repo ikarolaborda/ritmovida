@@ -16,12 +16,14 @@ document.addEventListener('alpine:init', () => {
         streaming: false,
         buffer: '',
         error: '',
+        lastId: null,
 
         start(conversationId) {
             if (this.streaming) {
                 return;
             }
 
+            this.lastId = conversationId;
             this.buffer = '';
             this.error = '';
             this.streaming = true;
@@ -97,6 +99,14 @@ document.addEventListener('alpine:init', () => {
                 this.buffer += JSON.parse(data).delta ?? '';
             } catch (_) {
                 // ignore malformed frame
+            }
+        },
+
+        // A failed turn persists nothing server-side, so the unanswered user
+        // message is still last and re-running the stream regenerates safely.
+        retry() {
+            if (this.lastId !== null) {
+                this.start(this.lastId);
             }
         },
 

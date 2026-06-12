@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach\Tools;
 
+use App\Agents\HealthCoach\Tools\Concerns\GuardsToolFailures;
 use Illuminate\Support\Facades\Http;
 use Prism\Prism\Facades\Tool;
 use Prism\Prism\Tool as BaseTool;
@@ -16,13 +17,15 @@ use Prism\Prism\Tool as BaseTool;
  */
 final class SearchWebTool
 {
+    use GuardsToolFailures;
+
     public function __invoke(): BaseTool
     {
         return Tool::as('search_web')
             ->for('Search the live web for nutrition, training, or health information. Returns up to N results with title, url, snippet, and relevance score. Use this whenever the user asks about current research, recommendations, or topics outside their personal data.')
             ->withStringParameter('query', 'The natural-language search query. Be specific.')
             ->withNumberParameter('max_results', 'Maximum number of results to return (1–8).', required: false)
-            ->using(function (string $query, ?int $max_results = null): string {
+            ->using(fn (string $query, ?int $max_results = null): string => $this->guard('search_web', function () use ($query, $max_results): string {
                 $config = config('heartbeat.search.tavily');
 
                 if (empty($config['key'])) {
@@ -63,6 +66,6 @@ final class SearchWebTool
                         ->values()
                         ->all(),
                 ], JSON_THROW_ON_ERROR);
-            });
+            }));
     }
 }

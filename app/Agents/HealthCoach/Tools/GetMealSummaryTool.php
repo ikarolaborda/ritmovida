@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Agents\HealthCoach\Tools;
 
+use App\Agents\HealthCoach\Tools\Concerns\GuardsToolFailures;
 use App\Models\Meal;
 use App\Models\User;
 use Prism\Prism\Facades\Tool;
@@ -11,6 +12,8 @@ use Prism\Prism\Tool as BaseTool;
 
 final class GetMealSummaryTool
 {
+    use GuardsToolFailures;
+
     public function __construct(private readonly User $user) {}
 
     public function __invoke(): BaseTool
@@ -18,7 +21,7 @@ final class GetMealSummaryTool
         return Tool::as('get_meal_summary')
             ->for("Aggregate the user's meal log into per-day totals: kcal, protein g, carbs g, fat g, fiber g. Defaults to the last 7 days.")
             ->withNumberParameter('days', 'How many days back to aggregate (1–60).', required: false)
-            ->using(function (?int $days = null): string {
+            ->using(fn (?int $days = null): string => $this->guard('get_meal_summary', function () use ($days): string {
                 $window = max(1, min(60, $days ?? 7));
                 $from = now()->subDays($window);
 
@@ -66,6 +69,6 @@ final class GetMealSummaryTool
                     'window_days' => $window,
                     'days' => $rounded,
                 ], JSON_THROW_ON_ERROR);
-            });
+            }));
     }
 }
