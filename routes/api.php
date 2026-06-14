@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\V1\GoalController;
 use App\Http\Controllers\Api\V1\HistoryController;
 use App\Http\Controllers\Api\V1\MealController;
 use App\Http\Controllers\Api\V1\MealEstimateController;
+use App\Http\Controllers\Api\V1\MealLabelScanController;
 use App\Http\Controllers\Api\V1\MeasurementController;
 use App\Http\Controllers\Api\V1\MedicationController;
 use App\Http\Controllers\Api\V1\PrescriptionController;
@@ -102,6 +103,12 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('meals/estimate', MealEstimateController::class)
             ->middleware('subscribed')
             ->name('meals.estimate');
+
+        // AI OCR of a packaged food's Nutrition Facts photo into reviewable per-100g
+        // items. Same literal-before-resource ordering as meals/estimate.
+        Route::post('meals/scan-label', MealLabelScanController::class)
+            ->middleware('subscribed')
+            ->name('meals.scan_label');
 
         Route::apiResource('meals', MealController::class)
             ->only(['index', 'store', 'update', 'destroy']);

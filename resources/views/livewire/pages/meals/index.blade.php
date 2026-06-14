@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Meals\EstimateMealFromLabel;
 use App\Actions\Meals\EstimateMealFromText;
 use App\Actions\Meals\LogMeal;
 use App\Enums\AiFeatureEnum;
@@ -12,9 +13,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Volt\Component;
+use Livewire\WithFileUploads;
 
 new class extends Component
 {
+    use WithFileUploads;
+
+    public $labelImage = null;
     public string $type = 'breakfast';
 
     public string $loggedAt = '';
@@ -76,6 +81,54 @@ new class extends Component
                 'user_id' => auth()->id(),
                 'error' => $exception->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * OCR a Nutrition Facts photo into reviewable per-100g items, appended to
+     * the same list the text estimate fills. Mirrors estimate()'s guard order;
+     * the photo is never persisted (Livewire's temp upload is discarded).
+     */
+    public function scanLabel(): void
+    {
+        $this->validate(['labelImage' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:10240']]);
+        $this->estimateError = null;
+
+        if (! $this->aiAvailable) {
+            $this->estimateError = __('AI estimation is unavailable (no API key configured). Add items manually.');
+
+            return;
+        }
+
+        $quota = app(EnsureAiQuota::class);
+
+        if ($quota->evaluate(auth()->user(), AiFeatureEnum::MealEstimate)->shouldBlock()) {
+            $this->estimateError = __('You\'ve reached your free AI limit for this month. Upgrade to Pro for unlimited AI.');
+
+            return;
+        }
+
+        try {
+            $path = $this->labelImage->getRealPath();
+            $extracted = app(EstimateMealFromLabel::class)->execute($path, $this->labelImage->getMimeType());
+
+            if ($extracted === []) {
+                $this->estimateError = __('Could not read the nutrition label. Try a sharper photo or add items manually.');
+
+                return;
+            }
+
+            $this->items = array_merge($this->items, $extracted);
+            $quota->recordInput(auth()->user(), AiFeatureEnum::MealEstimate, 'meal-label:'.hash_file('sha1', $path));
+        } catch (\Throwable $exception) {
+            $this->estimateError = __('Could not read this nutrition label.');
+
+            Log::warning('meal.label_scan_failed', [
+                'user_id' => auth()->id(),
+                'error' => $exception->getMessage(),
+            ]);
+        } finally {
+            $this->reset('labelImage');
         }
     }
 
@@ -252,6 +305,22 @@ new class extends Component
             @if ($estimateError)
                 <flux:callout variant="warning" class="mt-3">{{ $estimateError }}</flux:callout>
             @endif
+        </div>
+
+        <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+            <flux:text class="text-sm font-medium">{{ __('Scan a nutrition label') }}</flux:text>
+            <flux:text class="mt-1 text-xs text-zinc-500">{{ __('Photograph a package\'s nutrition facts and the coach reads the exact per-100g values.') }}</flux:text>
+            <div class="mt-2 flex flex-wrap items-center gap-3">
+                {{-- capture=environment opens the rear camera directly on phones. --}}
+                <input type="file" wire:model="labelImage" accept="image/jpeg,image/png,image/webp" capture="environment"
+                    class="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-1.5 file:text-sm dark:file:bg-zinc-700 dark:file:text-zinc-100" />
+                <flux:button wire:click="scanLabel" wire:loading.attr="disabled" wire:target="scanLabel,labelImage" variant="filled" size="sm" icon="camera">
+                    <span wire:loading.remove wire:target="scanLabel">{{ __('Read label') }}</span>
+                    <span wire:loading wire:target="scanLabel">{{ __('Reading…') }}</span>
+                </flux:button>
+                <flux:text wire:loading wire:target="labelImage" class="text-xs text-zinc-500">{{ __('Uploading…') }}</flux:text>
+            </div>
+            @error('labelImage') <flux:text class="mt-1 text-xs text-rose-500">{{ $message }}</flux:text> @enderror
         </div>
 
         @if (! empty($items))
