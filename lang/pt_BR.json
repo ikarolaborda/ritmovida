@@ -363,5 +363,9 @@
     "Photograph a package's nutrition facts and the coach reads the exact per-100g values.": "Fotografe a tabela nutricional da embalagem e o coach lê os valores exatos por 100 g.",
     "Read label": "Ler rótulo",
     "Scan a nutrition label": "Escanear um rótulo nutricional",
-    "Uploading…": "Enviando…"
+    "Uploading…": "Enviando…",
+    "Heart & blood pressure": "Coração e pressão arterial",
+    "Synced from Apple Health (heart rate from your watch, blood pressure from a paired cuff).": "Sincronizado do Apple Health (frequência cardíaca pelo relógio, pressão arterial por um medidor pareado).",
+    "Resting heart rate": "Frequência cardíaca em repouso",
+    "Blood pressure": "Pressão arterial"
 }

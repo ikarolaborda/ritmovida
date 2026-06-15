@@ -363,5 +363,9 @@
     "Photograph a package's nutrition facts and the coach reads the exact per-100g values.": "Fotografeer de voedingswaarde op de verpakking en de coach leest de exacte waarden per 100 g.",
     "Read label": "Label lezen",
     "Scan a nutrition label": "Een voedingslabel scannen",
-    "Uploading…": "Uploaden…"
+    "Uploading…": "Uploaden…",
+    "Heart & blood pressure": "Hart en bloeddruk",
+    "Synced from Apple Health (heart rate from your watch, blood pressure from a paired cuff).": "Gesynchroniseerd vanuit Apple Health (hartslag van je horloge, bloeddruk van een gekoppelde meter).",
+    "Resting heart rate": "Hartslag in rust",
+    "Blood pressure": "Bloeddruk"
 }

@@ -3,7 +3,9 @@
 use App\Actions\Health\GenerateEnergyBalanceInsight;
 use App\Enums\AiFeatureEnum;
 use App\Enums\GoalStatusEnum;
+use App\Enums\VitalKindEnum;
 use App\Models\ScaleReading;
+use App\Models\VitalReading;
 use App\Services\Ai\EnsureAiQuota;
 use App\Services\Health\DeficitProjectionService;
 use App\Services\Health\EnergyBalanceService;
@@ -66,6 +68,15 @@ new class extends Component
 
         $quota->recordInput($user, AiFeatureEnum::EnergyInsight, 'energy-insight:'.now()->toDateString());
         $this->energyInsight = $text;
+    }
+
+    private function latestVital($user, VitalKindEnum $kind): ?VitalReading
+    {
+        return VitalReading::query()
+            ->where('user_id', $user->id)
+            ->where('kind', $kind->value)
+            ->orderByDesc('measured_at')
+            ->first();
     }
 
     public function with(): array
@@ -133,6 +144,8 @@ new class extends Component
             'energy' => $energy,
             'projection' => $projection,
             'deficitSeries' => $deficitSeries,
+            'latestRestingHr' => $this->latestVital($user, VitalKindEnum::RestingHeartRate),
+            'latestBloodPressure' => $this->latestVital($user, VitalKindEnum::BloodPressure),
             'activeGoals' => $user->goals()
                 ->where('status', GoalStatusEnum::Active->value)
                 ->count(),
@@ -342,6 +355,29 @@ new class extends Component
             @endforeach
         </div>
     </flux:card>
+
+    @if ($latestRestingHr || $latestBloodPressure)
+        <flux:card>
+            <flux:heading size="sm">{{ __('Heart & blood pressure') }}</flux:heading>
+            <flux:text class="mt-1 text-xs text-zinc-500">{{ __('Synced from Apple Health (heart rate from your watch, blood pressure from a paired cuff).') }}</flux:text>
+            <div class="mt-3 grid grid-cols-2 gap-4">
+                <div>
+                    <flux:subheading>{{ __('Resting heart rate') }}</flux:subheading>
+                    <flux:heading size="lg" class="mt-1">{{ $latestRestingHr ? $latestRestingHr->primary_value . ' ' . __('bpm') : '—' }}</flux:heading>
+                    @if ($latestRestingHr)
+                        <flux:text class="text-xs text-zinc-400">{{ $latestRestingHr->measured_at->diffForHumans() }}</flux:text>
+                    @endif
+                </div>
+                <div>
+                    <flux:subheading>{{ __('Blood pressure') }}</flux:subheading>
+                    <flux:heading size="lg" class="mt-1">{{ $latestBloodPressure ? $latestBloodPressure->primary_value . '/' . $latestBloodPressure->secondary_value . ' ' . __('mmHg') : '—' }}</flux:heading>
+                    @if ($latestBloodPressure)
+                        <flux:text class="text-xs text-zinc-400">{{ $latestBloodPressure->measured_at->diffForHumans() }}</flux:text>
+                    @endif
+                </div>
+            </div>
+        </flux:card>
+    @endif
 
     @if (count($weightSeries) >= 2)
         <flux:card>

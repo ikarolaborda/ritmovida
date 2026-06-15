@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
 use App\Http\Controllers\Api\V1\Subscriptions\SubscriptionStatusController;
 use App\Http\Controllers\Api\V1\Subscriptions\VerifySubscriptionController;
+use App\Http\Controllers\Api\V1\VitalReadingController;
 use App\Http\Controllers\Api\V1\WorkoutController;
 use App\Http\Controllers\Api\V1\WorkoutSuggestController;
 use App\Http\Controllers\Coach\StreamCoachReplyController;
@@ -79,6 +80,15 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('daily-activity', DailyActivityController::class)
             ->middleware('ability:'.TokenAbility::MeasurementsWrite->value)
             ->name('daily-activity.store');
+
+        // Derived vital samples (heart rate, blood pressure) from HealthKit. Write
+        // shares the measurements scope (both are external biometrics); the read is
+        // a pure bounded query for the dashboard/coach, so it needs no extra ability.
+        Route::post('vitals', [VitalReadingController::class, 'store'])
+            ->middleware('ability:'.TokenAbility::MeasurementsWrite->value)
+            ->name('vitals.store');
+        Route::get('vitals', [VitalReadingController::class, 'index'])
+            ->name('vitals.index');
 
         // Read-only AI quota for the client usage meter (web parity). Pure read — never blocks or
         // records — so it is not behind the `subscribed` gate.

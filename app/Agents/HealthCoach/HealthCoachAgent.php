@@ -11,6 +11,7 @@ use App\Agents\HealthCoach\Tools\GetEnergyBalanceHistoryTool;
 use App\Agents\HealthCoach\Tools\GetMealSummaryTool;
 use App\Agents\HealthCoach\Tools\GetMedicationsTool;
 use App\Agents\HealthCoach\Tools\GetRecentMeasurementsTool;
+use App\Agents\HealthCoach\Tools\GetVitalsTool;
 use App\Agents\HealthCoach\Tools\GetWorkoutSummaryTool;
 use App\Agents\HealthCoach\Tools\LogRecommendationTool;
 use App\Agents\HealthCoach\Tools\RememberAboutUserTool;
@@ -129,6 +130,7 @@ final class HealthCoachAgent
         return [
             (new SearchWebTool)(),
             (new GetRecentMeasurementsTool($this->user))(),
+            (new GetVitalsTool($this->user))(),
             (new GetDailyLogsTool($this->user))(),
             (new GetMealSummaryTool($this->user))(),
             (new GetWorkoutSummaryTool($this->user))(),
