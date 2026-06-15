@@ -23,6 +23,19 @@ final class PtBrTranslationsTest extends TestCase
     }
 
     #[Test]
+    public function the_nutrition_label_scan_strings_resolve_in_both_locales(): void
+    {
+        app()->setLocale('pt_BR');
+        $this->assertSame('Escanear um rótulo nutricional', __('Scan a nutrition label'));
+        $this->assertSame('Ler rótulo', __('Read label'));
+        $this->assertSame('Enviando…', __('Uploading…'));
+
+        app()->setLocale('nl_BE');
+        $this->assertSame('Een voedingslabel scannen', __('Scan a nutrition label'));
+        $this->assertSame('Label lezen', __('Read label'));
+    }
+
+    #[Test]
     public function framework_auth_messages_resolve_from_the_php_lang_file_not_the_json(): void
     {
         // auth.failed is a dotted PHP-array key (lang/pt_BR/auth.php), deliberately NOT in the JSON.

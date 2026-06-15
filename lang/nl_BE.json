@@ -357,5 +357,11 @@
     "Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.": "Vandaag kan je nog ongeveer :left kcal eten en binnen je streefdoel van :deficit kcal tekort blijven.",
     "Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.": "Vandaag zit je ongeveer :over kcal boven je streefdoel van :deficit kcal tekort — ongeveer :hours u beweging zou dat compenseren.",
     "Projections are estimates based on ~7,700 kcal per kg of body weight — not medical advice.": "Projecties zijn schattingen op basis van ~7.700 kcal per kg lichaamsgewicht — geen medisch advies.",
-    "Retry": "Opnieuw proberen"
+    "Retry": "Opnieuw proberen",
+    "Could not read the nutrition label. Try a sharper photo or add items manually.": "Kon het voedingslabel niet lezen. Probeer een scherpere foto of voeg items handmatig toe.",
+    "Could not read this nutrition label.": "Kon dit voedingslabel niet lezen.",
+    "Photograph a package's nutrition facts and the coach reads the exact per-100g values.": "Fotografeer de voedingswaarde op de verpakking en de coach leest de exacte waarden per 100 g.",
+    "Read label": "Label lezen",
+    "Scan a nutrition label": "Een voedingslabel scannen",
+    "Uploading…": "Uploaden…"
 }
