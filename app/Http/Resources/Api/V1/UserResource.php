@@ -32,6 +32,8 @@ class UserResource extends JsonResource
                 'dob' => $this->profile->dob?->toDateString(),
                 'height_cm' => $this->profile->height_cm,
                 'activity_level' => $this->profile->activity_level?->value,
+                'is_diabetic' => $this->profile->is_diabetic,
+                'diabetes_type' => $this->profile->diabetes_type?->value,
                 'target_weight_g' => $this->profile->target_weight_g,
                 'target_calories_kcal' => $this->profile->target_calories_kcal,
                 'timezone' => $this->profile->timezone,

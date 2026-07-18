@@ -51,16 +51,22 @@ final class ProfileControllerTest extends TestCase
             'dob' => '1990-01-01',
             'height_cm' => 180,
             'activity_level' => 'moderate',
+            'is_diabetic' => true,
+            'diabetes_type' => 'type_2',
             'target_weight_g' => 80_000,
             'target_calories_kcal' => 2200,
         ])
             ->assertOk()
             ->assertJsonPath('data.profile.sex', 'male')
+            ->assertJsonPath('data.profile.is_diabetic', true)
+            ->assertJsonPath('data.profile.diabetes_type', 'type_2')
             ->assertJsonPath('data.profile.height_cm', '180.00');
 
         $this->assertDatabaseHas('profiles', [
             'user_id' => $user->id,
             'height_cm' => 180,
+            'is_diabetic' => true,
+            'diabetes_type' => 'type_2',
             'target_weight_g' => 80_000,
         ]);
 
@@ -77,5 +83,42 @@ final class ProfileControllerTest extends TestCase
         $this->putJson('/api/v1/profile', ['height_cm' => 9])
             ->assertUnprocessable()
             ->assertJsonValidationErrorFor('height_cm');
+    }
+
+    #[Test]
+    public function enabling_diabetes_tracking_requires_a_supported_diagnosed_type(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->putJson('/api/v1/profile', ['is_diabetic' => true])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('diabetes_type');
+
+        $this->putJson('/api/v1/profile', [
+            'is_diabetic' => true,
+            'diabetes_type' => 'prediabetes',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrorFor('diabetes_type');
+    }
+
+    #[Test]
+    public function disabling_diabetes_tracking_clears_the_type(): void
+    {
+        $user = User::factory()->create();
+        $user->profile()->create([
+            'is_diabetic' => true,
+            'diabetes_type' => 'gestational',
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->putJson('/api/v1/profile', ['is_diabetic' => false])->assertOk();
+
+        $this->assertDatabaseHas('profiles', [
+            'user_id' => $user->id,
+            'is_diabetic' => false,
+            'diabetes_type' => null,
+        ]);
     }
 }

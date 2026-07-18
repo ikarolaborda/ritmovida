@@ -31,6 +31,10 @@ final class UpdateProfileController
                 'dob' => $data[UpdateProfileRequest::DOB] ?? null,
                 'height_cm' => $data[UpdateProfileRequest::HEIGHT_CM] ?? null,
                 'activity_level' => $data[UpdateProfileRequest::ACTIVITY_LEVEL] ?? null,
+                'is_diabetic' => (bool) ($data[UpdateProfileRequest::IS_DIABETIC] ?? false),
+                'diabetes_type' => ($data[UpdateProfileRequest::IS_DIABETIC] ?? false)
+                    ? $data[UpdateProfileRequest::DIABETES_TYPE]
+                    : null,
                 'target_weight_g' => $data[UpdateProfileRequest::TARGET_WEIGHT_G] ?? null,
                 'target_calories_kcal' => $data[UpdateProfileRequest::TARGET_CALORIES_KCAL] ?? null,
             ],

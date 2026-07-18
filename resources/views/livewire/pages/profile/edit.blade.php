@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Scale\RecalculateBodyComposition;
+use App\Enums\DiabetesTypeEnum;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
@@ -23,6 +24,10 @@ new class extends Component
 
     public ?string $activity_level = null;
 
+    public bool $is_diabetic = false;
+
+    public ?string $diabetes_type = null;
+
     public ?float $target_weight_kg = null;
 
     public ?int $target_calories_kcal = null;
@@ -44,6 +49,8 @@ new class extends Component
         $this->dob = optional($profile?->dob)->toDateString();
         $this->height_cm = $profile?->height_cm;
         $this->activity_level = $profile?->activity_level?->value;
+        $this->is_diabetic = $profile?->is_diabetic ?? false;
+        $this->diabetes_type = $profile?->diabetes_type?->value;
         $this->target_weight_kg = $profile?->target_weight_g ? round($profile->target_weight_g / 1000, 2) : null;
         $this->target_calories_kcal = $profile?->target_calories_kcal;
         $this->timezone = $profile?->timezone ?? config('heartbeat.timezone', 'UTC');
@@ -60,6 +67,12 @@ new class extends Component
             'dob' => ['nullable', 'date', 'before:today'],
             'height_cm' => ['nullable', 'numeric', 'between:50,260'],
             'activity_level' => ['nullable', Rule::in(['sedentary', 'light', 'moderate', 'active', 'very_active'])],
+            'is_diabetic' => ['required', 'boolean'],
+            'diabetes_type' => [
+                Rule::requiredIf($this->is_diabetic),
+                'nullable',
+                Rule::enum(DiabetesTypeEnum::class),
+            ],
             'target_weight_kg' => ['nullable', 'numeric', 'between:20,400'],
             'target_calories_kcal' => ['nullable', 'integer', 'between:800,8000'],
             'timezone' => ['required', 'string', 'timezone'],
@@ -77,6 +90,8 @@ new class extends Component
                 'dob' => $data['dob'],
                 'height_cm' => $data['height_cm'],
                 'activity_level' => $data['activity_level'],
+                'is_diabetic' => $data['is_diabetic'],
+                'diabetes_type' => $data['is_diabetic'] ? $data['diabetes_type'] : null,
                 'target_weight_g' => $data['target_weight_kg'] !== null ? (int) round($data['target_weight_kg'] * 1000) : null,
                 'target_calories_kcal' => $data['target_calories_kcal'],
                 'timezone' => $data['timezone'],
@@ -174,6 +189,28 @@ new class extends Component
                     <flux:select.option value="active">{{ __('Active') }}</flux:select.option>
                     <flux:select.option value="very_active">{{ __('Very active') }}</flux:select.option>
                 </flux:select>
+                <div class="rounded-xl border border-zinc-200 p-4 sm:col-span-2 dark:border-zinc-700">
+                    <flux:checkbox
+                        wire:model.live="is_diabetic"
+                        :label="__('I have diabetes')"
+                        :description="__('Enables morning and evening glucose tracking and diabetes-aware coaching.')"
+                    />
+
+                    @if ($is_diabetic)
+                        <div class="mt-4 max-w-md">
+                            <flux:select wire:model="diabetes_type" :label="__('Diabetes type')" required>
+                                <flux:select.option value="">{{ __('Select the type diagnosed by your care team') }}</flux:select.option>
+                                <flux:select.option value="type_1">{{ __('Type 1 diabetes (including LADA)') }}</flux:select.option>
+                                <flux:select.option value="type_2">{{ __('Type 2 diabetes') }}</flux:select.option>
+                                <flux:select.option value="gestational">{{ __('Gestational diabetes') }}</flux:select.option>
+                                <flux:select.option value="other">{{ __('Other specific diabetes type') }}</flux:select.option>
+                            </flux:select>
+                            <flux:text class="mt-2 text-sm text-zinc-500">
+                                {{ __('Use the type diagnosed by your clinician. Heartbeat does not diagnose or reclassify diabetes.') }}
+                            </flux:text>
+                        </div>
+                    @endif
+                </div>
                 <flux:input wire:model="target_weight_kg" :label="__('Target weight (kg)')" type="number" step="0.1" />
                 <flux:input wire:model="target_calories_kcal" :label="__('Daily calorie target (kcal)')" type="number" />
                 <flux:input wire:model="timezone" :label="__('Timezone')" :placeholder="__('UTC')" />

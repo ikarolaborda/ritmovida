@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\BloodGlucoseReadingController;
 use App\Http\Controllers\Api\V1\Coach\CoachMemoryController;
 use App\Http\Controllers\Api\V1\Coach\ConversationController;
 use App\Http\Controllers\Api\V1\Coach\MessageController;
@@ -89,6 +90,13 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->name('vitals.store');
         Route::get('vitals', [VitalReadingController::class, 'index'])
             ->name('vitals.index');
+
+        // User-entered morning/evening glucose journal. These entries supplement,
+        // but never replace, the monitoring plan prescribed by a diabetes team.
+        Route::get('blood-glucose-readings', [BloodGlucoseReadingController::class, 'index'])
+            ->name('blood-glucose-readings.index');
+        Route::post('blood-glucose-readings', [BloodGlucoseReadingController::class, 'store'])
+            ->name('blood-glucose-readings.store');
 
         // Read-only AI quota for the client usage meter (web parity). Pure read — never blocks or
         // records — so it is not behind the `subscribed` gate.

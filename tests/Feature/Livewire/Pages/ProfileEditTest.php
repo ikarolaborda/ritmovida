@@ -41,4 +41,42 @@ final class ProfileEditTest extends TestCase
         $this->assertNotNull($composition->bmi);
         $this->assertNotNull($composition->body_fat_pct);
     }
+
+    #[Test]
+    public function a_user_can_enable_diabetes_tracking_with_their_diagnosed_type(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        Volt::test('pages.profile.edit')
+            ->set('name', $user->name)
+            ->set('email', $user->email)
+            ->set('timezone', 'Europe/Lisbon')
+            ->set('is_diabetic', true)
+            ->set('diabetes_type', 'other')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('profiles', [
+            'user_id' => $user->id,
+            'is_diabetic' => true,
+            'diabetes_type' => 'other',
+        ]);
+    }
+
+    #[Test]
+    public function diabetes_tracking_requires_the_diagnosed_type(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        Volt::test('pages.profile.edit')
+            ->set('name', $user->name)
+            ->set('email', $user->email)
+            ->set('timezone', 'UTC')
+            ->set('is_diabetic', true)
+            ->set('diabetes_type', null)
+            ->call('save')
+            ->assertHasErrors(['diabetes_type']);
+    }
 }

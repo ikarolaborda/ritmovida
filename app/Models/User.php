@@ -87,6 +87,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<BloodGlucoseReading, $this>
+     */
+    public function bloodGlucoseReadings(): HasMany
+    {
+        return $this->hasMany(BloodGlucoseReading::class);
+    }
+
+    /**
      * @return HasMany<DailyLog, $this>
      */
     public function dailyLogs(): HasMany
