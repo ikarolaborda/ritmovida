@@ -6,6 +6,7 @@ namespace App\Agents\HealthCoach;
 
 use App\Agents\HealthCoach\Tools\ForgetAboutUserTool;
 use App\Agents\HealthCoach\Tools\GetActiveGoalsTool;
+use App\Agents\HealthCoach\Tools\GetBloodGlucoseReadingsTool;
 use App\Agents\HealthCoach\Tools\GetDailyLogsTool;
 use App\Agents\HealthCoach\Tools\GetEnergyBalanceHistoryTool;
 use App\Agents\HealthCoach\Tools\GetMealSummaryTool;
@@ -15,6 +16,7 @@ use App\Agents\HealthCoach\Tools\GetVitalsTool;
 use App\Agents\HealthCoach\Tools\GetWorkoutSummaryTool;
 use App\Agents\HealthCoach\Tools\LogRecommendationTool;
 use App\Agents\HealthCoach\Tools\RememberAboutUserTool;
+use App\Agents\HealthCoach\Tools\SearchDiabetesGuidanceTool;
 use App\Agents\HealthCoach\Tools\SearchWebTool;
 use App\Models\CoachConversation;
 use App\Models\CoachMemory;
@@ -127,7 +129,7 @@ final class HealthCoachAgent
      */
     public function tools(): array
     {
-        return [
+        $tools = [
             (new SearchWebTool)(),
             (new GetRecentMeasurementsTool($this->user))(),
             (new GetVitalsTool($this->user))(),
@@ -141,6 +143,13 @@ final class HealthCoachAgent
             (new RememberAboutUserTool($this->user))(),
             (new ForgetAboutUserTool($this->user))(),
         ];
+
+        if ($this->user->profile?->is_diabetic && $this->user->profile->diabetes_type !== null) {
+            $tools[] = (new GetBloodGlucoseReadingsTool($this->user))();
+            $tools[] = (new SearchDiabetesGuidanceTool($this->user))();
+        }
+
+        return $tools;
     }
 
     public function systemPrompt(): string
@@ -154,6 +163,8 @@ final class HealthCoachAgent
             'DOB' => $profile?->dob?->toDateString(),
             'Height (cm)' => $profile?->height_cm,
             'Activity level' => $profile?->activity_level?->value,
+            'Diabetes tracking enabled' => $profile?->is_diabetic ? 'yes' : 'no',
+            'Clinician-supplied diabetes type' => $profile?->diabetes_type?->value,
             'Target weight (kg)' => $profile?->target_weight_g ? round($profile->target_weight_g / 1000, 1) : null,
             'Daily calorie target (kcal)' => $profile?->target_calories_kcal,
             'Timezone' => $profile?->timezone,
