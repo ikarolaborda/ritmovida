@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/brand/logo-readme.svg" alt="heartbeat — weigh, understand, improve" width="640">
+  <img src="docs/brand/logo-readme.svg" alt="ritmovida — weigh, understand, improve" width="640">
 </p>
 
 <p align="center">
@@ -38,6 +38,53 @@ Features:
   Markdown.
 
 > Heartbeat is for personal trend tracking. It is **not** a medical device.
+
+---
+
+## AI-assisted development with Codex and GPT-5.6 Sol
+
+Parts of Heartbeat were implemented with [OpenAI Codex](https://developers.openai.com/codex/)
+using [`gpt-5.6-sol`](https://learn.chatgpt.com/docs/models#recommended-models)
+as a development-time reasoning model. Sol was used for
+complex, multi-step work such as tracing data flows across Laravel and the
+Python sidecar, comparing implementation options, researching primary sources,
+and checking edge cases. Codex supplied the repository-aware workflow around
+that reasoning: inspecting the codebase, editing files, running commands and
+tests, reviewing diffs, and organizing changes into focused commits.
+
+The existing architecture remained the design authority throughout this work:
+
+- The repository's [`AGENTS.md`](AGENTS.md) instructions and nearby
+  implementation patterns defined the Laravel, Livewire/Volt, Prism, PHPUnit,
+  and formatting conventions to follow. New behavior reused the existing
+  actions, enums, form requests, API resources, Eloquent relationships,
+  factories, and agent-tool boundaries.
+- Codex inspected sibling files before creating or modifying components. For
+  example, scale support continued through the shared measurement decoder and
+  ingestion pipeline, while diabetes support extended the existing profile,
+  measurements, API, and Health Coach layers instead of introducing a parallel
+  subsystem.
+- The PHP application remains authoritative for validation, persistence, and
+  derived health data. Python sidecar changes stay at the BLE discovery,
+  decoding-adapter, and API-client boundary established by the project.
+- Laravel Boost, package documentation, MCP tools, and primary scientific
+  sources were used where version-specific or health-related accuracy mattered.
+  Retrieved evidence was converted into bounded, cited agent context rather
+  than copied directly into application logic.
+- Every implementation change was paired with focused PHPUnit or pytest
+  coverage where applicable, followed by formatting, relevant regression
+  tests, diff review, and—before major merges—the complete test suite.
+
+This workflow was used for features including multi-profile scale ingestion,
+HealthKit-derived vitals, twice-daily diabetes glucose tracking, and the
+diabetes-aware evidence retrieval tools. All generated changes were reviewed
+against the repository's conventions and verified by executable tests before
+being accepted.
+
+`gpt-5.6-sol` is **not** a runtime dependency of Heartbeat. The embedded Health
+Coach continues to use the provider and model configured through Prism and the
+application environment; changing the development model does not change the
+model used for end-user coaching.
 
 ---
 

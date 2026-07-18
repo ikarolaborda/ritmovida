@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" role="img" aria-label="heartbeat — weigh, understand, improve">
-  <title>heartbeat</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" role="img" aria-label="ritmovida — weigh, understand, improve">
+  <title>ritmovida</title>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#fff1f2"/>
@@ -15,7 +15,7 @@
 
   <text x="360" y="156" text-anchor="middle"
         font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
-        font-size="42" font-weight="700" fill="#0f172a" letter-spacing="-0.6">heartbeat</text>
+        font-size="42" font-weight="700" fill="#0f172a" letter-spacing="-0.6">ritmovida</text>
 
   <text x="360" y="188" text-anchor="middle"
         font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
