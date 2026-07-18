@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "heartbeat-scale-bridge"
-version = "0.1.0"
-description = "Heartbeat sidecar: forward Xiaomi Mi Body Composition Scale 2 readings to the Laravel API via BLE (bleak)."
+version = "0.2.0"
+description = "Heartbeat sidecar: forward Bluetooth weight and body-composition scale readings to the Laravel API."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

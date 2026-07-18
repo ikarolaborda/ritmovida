@@ -6,7 +6,7 @@ same logic locally so it can skip non-stabilized readings without round-trips.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from .measurement import ScaleMeasurement
 
 
 PAYLOAD_LENGTH = 13
@@ -17,18 +17,8 @@ FLAG_STABILIZED = 0x20
 FLAG_REMOVED = 0x80
 
 
-@dataclass(frozen=True)
-class MiBcs2Reading:
-    weight_grams: int
-    impedance_ohm: int | None
-    stabilized: bool
-    has_impedance: bool
-    unit_is_lbs: bool
-    raw_hex: str
-
-    def is_publishable(self) -> bool:
-        """Only publish stabilized, non-zero readings."""
-        return self.stabilized and self.weight_grams > 0
+class MiBcs2Reading(ScaleMeasurement):
+    """A Xiaomi Mi BCS2 measurement decoded from its custom wire format."""
 
 
 def decode(payload: bytes) -> MiBcs2Reading:
@@ -64,4 +54,6 @@ def decode(payload: bytes) -> MiBcs2Reading:
         has_impedance=has_impedance,
         unit_is_lbs=unit_is_lbs,
         raw_hex=payload.hex(),
+        protocol="mi-bcs2",
+        server_decodes_raw=True,
     )

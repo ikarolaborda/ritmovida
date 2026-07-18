@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import signal
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Optional
 
 import httpx
@@ -15,12 +16,29 @@ from rich.console import Console
 from rich.panel import Panel
 
 from .api import HeartbeatApi
-from .decoder import decode
+from .measurement import PublicationGuard, ScaleMeasurement, StandardMeasurementCollector
+from .profiles import ScaleProfile, scan_service_uuids, select_profile
 from .settings import BridgeSettings
+from .standard import USER_CONTROL_POINT_CHARACTERISTIC_UUID, build_user_consent_payload
 
 
 console = Console()
-app = typer.Typer(add_completion=False, help="Heartbeat scale-bridge sidecar (Mi Body Composition Scale 2).")
+app = typer.Typer(
+    add_completion=False,
+    help="Heartbeat Bluetooth body-composition scale sidecar.",
+    no_args_is_help=True,
+)
+
+
+@dataclass(frozen=True)
+class ResolvedScale:
+    device: BLEDevice
+    profile: ScaleProfile | None
+
+
+@app.callback()
+def main() -> None:
+    """Bridge supported Bluetooth scales to Heartbeat."""
 
 
 @app.command()
@@ -29,21 +47,30 @@ def run(
     token: Optional[str] = typer.Option(None, help="Override SCALE_BRIDGE_TOKEN."),
     device_address: Optional[str] = typer.Option(None, help="Skip scan and target this address/UUID."),
     scan_timeout: Optional[float] = typer.Option(None, help="Scan timeout in seconds."),
-    notify_window_seconds: int = typer.Option(0, help="Stop after N seconds (0 = forever)."),
+    protocol: Optional[str] = typer.Option(
+        None,
+        help="Protocol: auto, mi-bcs2, or bluetooth-standard.",
+    ),
+    notify_window_seconds: Optional[int] = typer.Option(
+        None,
+        help="Stop after N seconds (0 = forever).",
+    ),
 ) -> None:
     """Connect to the scale and forward readings to the API."""
 
-    settings = BridgeSettings()
-
-    if api_url:
-        settings.api_url = api_url
-    if token:
-        settings.token = token
-    if device_address:
-        settings.device_address = device_address
-    if scan_timeout:
-        settings.scan_timeout = scan_timeout
-    settings.notify_window_seconds = notify_window_seconds
+    overrides = {
+        key: value
+        for key, value in {
+            "api_url": api_url,
+            "token": token,
+            "device_address": device_address,
+            "scan_timeout": scan_timeout,
+            "protocol": protocol,
+            "notify_window_seconds": notify_window_seconds,
+        }.items()
+        if value is not None
+    }
+    settings = BridgeSettings(**overrides)
 
     if not settings.token:
         console.print("[bold red]SCALE_BRIDGE_TOKEN is required.[/bold red] Issue one with `php artisan scale:issue-token`.")
@@ -55,9 +82,9 @@ def run(
 async def _loop(settings: BridgeSettings) -> None:
     console.print(Panel.fit(
         f"API: [bold]{settings.api_url}[/bold]\n"
-        f"Service: {settings.service_uuid}\n"
-        f"Char:    {settings.weight_characteristic_uuid}\n"
-        f"Name prefixes: {', '.join(settings.name_prefixes)}",
+        f"Protocol: [bold]{settings.protocol}[/bold]\n"
+        f"Scan services: {', '.join(scan_service_uuids(settings))}\n"
+        f"Mi name prefixes: {', '.join(settings.name_prefixes)}",
         title="Heartbeat scale-bridge",
         border_style="rose1",
     ))
@@ -76,15 +103,15 @@ async def _loop(settings: BridgeSettings) -> None:
     try:
         while not stop_event.is_set():
             try:
-                device = await _resolve_device(settings)
+                resolved = await _resolve_device(settings)
 
-                if device is None:
-                    console.print("[yellow]No Mi BCS2 device found; rescanning in 5s.[/yellow]")
+                if resolved is None:
+                    console.print("[yellow]No supported scale found; rescanning in 5s.[/yellow]")
                     await _sleep_or_stop(5.0, stop_event)
                     continue
 
-                console.print(f"[green]Connecting to {device.name or device.address}[/green]")
-                await _stream_from(device, settings, api, stop_event)
+                console.print(f"[green]Connecting to {resolved.device.name or resolved.device.address}[/green]")
+                await _stream_from(resolved, settings, api, stop_event)
             except Exception as exc:  # noqa: BLE001 - we want the loop to keep going
                 console.print(f"[red]Error: {exc}[/red]")
                 await _sleep_or_stop(3.0, stop_event)
@@ -93,57 +120,100 @@ async def _loop(settings: BridgeSettings) -> None:
         console.print("[dim]scale-bridge stopped[/dim]")
 
 
-async def _resolve_device(settings: BridgeSettings) -> BLEDevice | None:
+async def _resolve_device(settings: BridgeSettings) -> ResolvedScale | None:
     if settings.device_address:
-        return await BleakScanner.find_device_by_address(settings.device_address, timeout=settings.scan_timeout)
+        device = await BleakScanner.find_device_by_address(
+            settings.device_address,
+            timeout=settings.scan_timeout,
+        )
+        if device is None:
+            return None
 
-    devices = await BleakScanner.discover(
+        return ResolvedScale(
+            device=device,
+            profile=select_profile(settings, device.name, ()),
+        )
+
+    discovered = await BleakScanner.discover(
         timeout=settings.scan_timeout,
-        service_uuids=[settings.service_uuid],
+        service_uuids=scan_service_uuids(settings),
+        return_adv=True,
     )
 
-    for d in devices:
-        name = (d.name or "").upper()
-        if any(name.startswith(prefix.upper()) for prefix in settings.name_prefixes):
-            return d
+    for device, advertisement in discovered.values():
+        profile = select_profile(settings, device.name, advertisement.service_uuids)
+        if profile is not None:
+            return ResolvedScale(device=device, profile=profile)
 
-    return devices[0] if devices else None
+    return None
 
 
 async def _stream_from(
-    device: BLEDevice,
+    resolved: ResolvedScale,
     settings: BridgeSettings,
     api: HeartbeatApi,
     stop_event: asyncio.Event,
 ) -> None:
+    device = resolved.device
     async with BleakClient(device) as client:
-        already_published: set[str] = set()
+        service_uuids = tuple(service.uuid.lower() for service in client.services)
+        profile = resolved.profile or select_profile(settings, device.name, service_uuids)
+        if profile is None:
+            raise RuntimeError(
+                "The device does not expose a supported scale profile. "
+                "Use --protocol to force a decoder if its advertisement is incomplete."
+            )
 
-        async def on_notify(_, data: bytearray) -> None:
+        console.print(f"[cyan]Using {profile.display_name}[/cyan]")
+        collector = StandardMeasurementCollector() if profile.combines_packets else None
+        publication_guard = PublicationGuard()
+        subscribed_characteristics: list[str] = []
+
+        async def process_notification(decoder, data: bytearray) -> None:
             try:
-                reading = decode(bytes(data))
+                reading: ScaleMeasurement = decoder(bytes(data))
             except Exception as exc:  # noqa: BLE001
                 console.print(f"[yellow]Skipping unparseable payload: {exc}[/yellow]")
                 return
 
+            if collector is not None:
+                collected = collector.add(reading)
+                if collected is None:
+                    return
+                reading = collected
+
             if not reading.is_publishable():
                 return
 
-            if reading.raw_hex in already_published:
+            if publication_guard.is_duplicate(reading):
                 return
 
             try:
-                payload = await api.post_scale_reading(reading.raw_hex, device.address)
-                already_published.add(reading.raw_hex)
+                payload = await api.post_measurement(reading, device.address)
+                publication_guard.mark_published(reading)
                 console.print(
-                    f"[green]✓ {reading.weight_grams / 1000:.2f} kg"
+                    f"[green]✓ {(reading.weight_grams or 0) / 1000:.2f} kg"
                     + (f" / {reading.impedance_ohm}Ω" if reading.impedance_ohm else "")
                     + f"[/green] (id={payload.get('data', {}).get('id')})"
                 )
             except httpx.HTTPError as exc:
                 console.print(f"[red]API error: {exc}[/red]")
 
-        await client.start_notify(settings.weight_characteristic_uuid, on_notify)
+        for route in profile.notification_routes:
+            characteristic = client.services.get_characteristic(route.characteristic_uuid)
+            if characteristic is None:
+                continue
+
+            async def on_notify(_, data: bytearray, decoder=route.decoder) -> None:
+                await process_notification(decoder, data)
+
+            await client.start_notify(characteristic, on_notify)
+            subscribed_characteristics.append(route.characteristic_uuid)
+
+        if not subscribed_characteristics:
+            raise RuntimeError(f"{profile.display_name} measurement characteristics were not found.")
+
+        await _send_standard_consent(client, settings, profile, subscribed_characteristics)
 
         if settings.notify_window_seconds > 0:
             try:
@@ -153,8 +223,45 @@ async def _stream_from(
         else:
             await stop_event.wait()
 
-        with suppress(Exception):
-            await client.stop_notify(settings.weight_characteristic_uuid)
+        for characteristic_uuid in subscribed_characteristics:
+            with suppress(Exception):
+                await client.stop_notify(characteristic_uuid)
+
+
+async def _send_standard_consent(
+    client: BleakClient,
+    settings: BridgeSettings,
+    profile: ScaleProfile,
+    subscribed_characteristics: list[str],
+) -> None:
+    if profile.identifier != "bluetooth-standard":
+        return
+
+    if settings.standard_user_id is None or settings.standard_consent_code is None:
+        console.print("[dim]Standard profile is running read-only (no UDS consent configured).[/dim]")
+        return
+
+    characteristic = client.services.get_characteristic(USER_CONTROL_POINT_CHARACTERISTIC_UUID)
+    if characteristic is None:
+        console.print("[yellow]Scale has no User Control Point; continuing without consent.[/yellow]")
+        return
+
+    async def on_consent_response(_, data: bytearray) -> None:
+        if len(data) >= 3 and data[0] == 0x20 and data[1] == 0x02 and data[2] == 0x01:
+            console.print("[green]Standard scale user consent accepted.[/green]")
+        else:
+            console.print(f"[yellow]Standard scale consent response: {bytes(data).hex()}[/yellow]")
+
+    if "indicate" in characteristic.properties or "notify" in characteristic.properties:
+        await client.start_notify(characteristic, on_consent_response)
+        subscribed_characteristics.append(USER_CONTROL_POINT_CHARACTERISTIC_UUID)
+
+    response = "write" in characteristic.properties
+    await client.write_gatt_char(
+        characteristic,
+        build_user_consent_payload(settings.standard_user_id, settings.standard_consent_code),
+        response=response,
+    )
 
 
 async def _sleep_or_stop(seconds: float, stop_event: asyncio.Event) -> None:
