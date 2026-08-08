@@ -46,7 +46,14 @@ final class BookTherapySlot
             throw new TherapyNotEligibleException($eligibility);
         }
 
-        return DB::transaction(function () use ($user, $slotId, $reasonCode, $clientTimezone, $clientGeneratedUuid, $now): TherapyBooking {
+        /*
+         * Pinned here, not inside the transaction, so the booking records the
+         * exact consent the eligibility decision was made on. Revoking it later
+         * is a state change on that row; the booking keeps pointing at it.
+         */
+        $guardianConsent = $this->eligibility->activeGuardianConsentFor($user);
+
+        return DB::transaction(function () use ($user, $slotId, $reasonCode, $clientTimezone, $clientGeneratedUuid, $guardianConsent, $now): TherapyBooking {
             $existing = $this->existingBooking($user, $clientGeneratedUuid);
 
             if ($existing !== null) {
@@ -77,6 +84,7 @@ final class BookTherapySlot
             return TherapyBooking::query()->create([
                 'user_id' => $user->id,
                 'therapy_slot_id' => $slot->id,
+                'therapy_guardian_consent_id' => $guardianConsent?->id,
                 'status' => TherapyBookingStatusEnum::Confirmed,
                 'reason_code' => $reasonCode,
                 'client_timezone' => $clientTimezone,

@@ -45,15 +45,23 @@ final class TherapyEligibilityService
             return TherapyEligibility::Eligible;
         }
 
-        $hasConsent = TherapyGuardianConsent::query()
-            ->where('user_id', $user->id)
-            ->whereNull('revoked_at')
-            ->exists();
-
-        if (! $hasConsent) {
+        if ($this->activeGuardianConsentFor($user) === null) {
             return TherapyEligibility::GuardianConsentRequired;
         }
 
         return TherapyEligibility::Eligible;
+    }
+
+    /**
+     * The consent a minor's booking is made under, so the booking can point at
+     * the exact permission rather than at the fact that one existed once.
+     */
+    public function activeGuardianConsentFor(User $user): ?TherapyGuardianConsent
+    {
+        return TherapyGuardianConsent::query()
+            ->where('user_id', $user->id)
+            ->whereNull('revoked_at')
+            ->orderByDesc('consented_at')
+            ->first();
     }
 }

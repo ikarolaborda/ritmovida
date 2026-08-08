@@ -18,6 +18,7 @@ use App\Models\TherapySlot;
 use App\Models\User;
 use App\Services\Therapy\TherapyEligibility;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -45,6 +46,73 @@ final class BookTherapySlotTest extends TestCase
     private function book(): BookTherapySlot
     {
         return app(BookTherapySlot::class);
+    }
+
+    #[Test]
+    public function it_pins_the_guardian_consent_a_minors_booking_was_made_under(): void
+    {
+        $user = $this->aged(16);
+        $consent = TherapyGuardianConsent::factory()->for($user)->create();
+
+        $booking = $this->book()->execute($user, TherapySlot::factory()->create()->id, TherapyReasonCodeEnum::FirstSession, 'UTC');
+
+        $this->assertSame($consent->id, $booking->therapy_guardian_consent_id);
+    }
+
+    #[Test]
+    public function it_leaves_an_adult_booking_without_a_guardian_consent(): void
+    {
+        $booking = $this->book()->execute($this->adult(), TherapySlot::factory()->create()->id, TherapyReasonCodeEnum::Other, 'UTC');
+
+        $this->assertNull($booking->therapy_guardian_consent_id);
+    }
+
+    /**
+     * Revoking blocks the next booking but does not silently cancel a session
+     * a young person already has. That is the documented invariant on
+     * TherapyGuardianConsent, and it is a decision, not an oversight.
+     */
+    #[Test]
+    public function it_leaves_an_existing_booking_standing_when_consent_is_later_revoked(): void
+    {
+        $user = $this->aged(17);
+        $consent = TherapyGuardianConsent::factory()->for($user)->create();
+        $booking = $this->book()->execute($user, TherapySlot::factory()->create()->id, TherapyReasonCodeEnum::FirstSession, 'UTC');
+
+        $consent->update(['revoked_at' => CarbonImmutable::now()]);
+
+        $this->assertSame(TherapyBookingStatusEnum::Confirmed, $booking->refresh()->status);
+        $this->assertSame(1, TherapyGuardianConsent::bookingsUnderRevokedConsent()->count());
+    }
+
+    #[Test]
+    public function it_blocks_a_new_booking_once_consent_is_revoked(): void
+    {
+        $user = $this->aged(17);
+        $consent = TherapyGuardianConsent::factory()->for($user)->create();
+        $this->book()->execute($user, TherapySlot::factory()->create()->id, TherapyReasonCodeEnum::FirstSession, 'UTC');
+
+        $consent->update(['revoked_at' => CarbonImmutable::now()]);
+
+        $this->expectException(TherapyNotEligibleException::class);
+
+        $this->book()->execute($user, TherapySlot::factory()->create()->id, TherapyReasonCodeEnum::FollowUp, 'UTC');
+    }
+
+    /**
+     * Consent a booking depends on is evidence. Revoking preserves it;
+     * deleting would destroy the record of what was agreed.
+     */
+    #[Test]
+    public function it_refuses_to_delete_a_consent_a_booking_depends_on(): void
+    {
+        $user = $this->aged(16);
+        $consent = TherapyGuardianConsent::factory()->for($user)->create();
+        $this->book()->execute($user, TherapySlot::factory()->create()->id, TherapyReasonCodeEnum::FirstSession, 'UTC');
+
+        $this->expectException(QueryException::class);
+
+        $consent->delete();
     }
 
     #[Test]

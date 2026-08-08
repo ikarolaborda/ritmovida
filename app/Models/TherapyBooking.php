@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'user_id',
     'therapy_slot_id',
+    'therapy_guardian_consent_id',
     'status',
     'reason_code',
     'client_timezone',
@@ -50,6 +51,17 @@ class TherapyBooking extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The guardian permission this booking was made under, when the client was
+     * a minor. Null for an adult booking.
+     *
+     * @return BelongsTo<TherapyGuardianConsent, $this>
+     */
+    public function guardianConsent(): BelongsTo
+    {
+        return $this->belongsTo(TherapyGuardianConsent::class, 'therapy_guardian_consent_id');
     }
 
     /**
