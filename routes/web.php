@@ -55,6 +55,9 @@ Route::middleware('auth')->group(function (): void {
     Volt::route('/history', 'pages.history.index')
         ->name('history.index');
 
+    Volt::route('/therapy', 'pages.therapy.index')
+        ->name('therapy.index');
+
     Volt::route('/coach', 'coach.chat')
         ->name('coach');
 

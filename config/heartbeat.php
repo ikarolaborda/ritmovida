@@ -35,6 +35,34 @@ return [
     |--------------------------------------------------------------------------
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Psychotherapy session booking
+    |--------------------------------------------------------------------------
+    |
+    | One named practitioner, not a marketplace, which is why there is no
+    | practitioner table: the identity lives here the same way the scale and
+    | APNs single-instance settings do.
+    |
+    | Booking opens at 16. 16 and 17 year olds are still minors in Brazil and
+    | across most of the EU, so below guardian_consent_below_age a recorded,
+    | unrevoked guardian consent is also required. notice_version pins which
+    | wording a client agreed to; bump it whenever that wording changes, or
+    | old consents will silently claim agreement to text nobody saw.
+    |
+    */
+
+    'therapy' => [
+        'practitioner_name' => env('THERAPY_PRACTITIONER_NAME'),
+        'timezone' => env('THERAPY_TIMEZONE', env('HEARTBEAT_TIMEZONE', 'UTC')),
+        'session_minutes' => (int) env('THERAPY_SESSION_MINUTES', 50),
+        'booking_lead_minutes' => (int) env('THERAPY_BOOKING_LEAD_MINUTES', 120),
+        'cancellation_window_minutes' => (int) env('THERAPY_CANCELLATION_WINDOW_MINUTES', 1440),
+        'minimum_age' => (int) env('THERAPY_MINIMUM_AGE', 16),
+        'guardian_consent_below_age' => (int) env('THERAPY_GUARDIAN_CONSENT_BELOW_AGE', 18),
+        'notice_version' => env('THERAPY_NOTICE_VERSION', '2026-08-09'),
+    ],
+
     'coach' => [
         'provider' => env('PRISM_DEFAULT_PROVIDER', 'openai'),
         'model' => env('PRISM_DEFAULT_MODEL', 'gpt-5-mini'),

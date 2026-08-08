@@ -186,6 +186,22 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<TherapyBooking, $this>
+     */
+    public function therapyBookings(): HasMany
+    {
+        return $this->hasMany(TherapyBooking::class);
+    }
+
+    /**
+     * @return HasMany<TherapyGuardianConsent, $this>
+     */
+    public function therapyGuardianConsents(): HasMany
+    {
+        return $this->hasMany(TherapyGuardianConsent::class);
+    }
+
+    /**
      * The StoreKit2 appAccountToken the iOS client sends at purchase so Apple's signed payloads map
      * back to this user. Generated once on first read; never an authentication credential.
      */

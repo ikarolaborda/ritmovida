@@ -34,6 +34,8 @@ use App\Http\Controllers\Api\V1\Profile\UpdateProfileController;
 use App\Http\Controllers\Api\V1\ScaleReadingController;
 use App\Http\Controllers\Api\V1\Subscriptions\SubscriptionStatusController;
 use App\Http\Controllers\Api\V1\Subscriptions\VerifySubscriptionController;
+use App\Http\Controllers\Api\V1\Therapy\TherapyBookingController;
+use App\Http\Controllers\Api\V1\Therapy\TherapySlotController;
 use App\Http\Controllers\Api\V1\VitalReadingController;
 use App\Http\Controllers\Api\V1\WorkoutController;
 use App\Http\Controllers\Api\V1\WorkoutSuggestController;
@@ -197,6 +199,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::delete('memories/{coachMemory}', [CoachMemoryController::class, 'destroy'])
                 ->name('memories.destroy');
         });
+    });
+
+    /*
+     * Psychotherapy session booking. Deliberately NOT behind the `subscribed`
+     * middleware: access to counselling must not depend on a paid plan.
+     */
+    Route::middleware('auth:sanctum')->prefix('therapy')->name('therapy.')->group(function (): void {
+        Route::get('slots', [TherapySlotController::class, 'index'])->name('slots.index');
+        Route::get('bookings', [TherapyBookingController::class, 'index'])->name('bookings.index');
+        Route::post('bookings', [TherapyBookingController::class, 'store'])->name('bookings.store');
+        Route::delete('bookings/{therapyBooking}', [TherapyBookingController::class, 'destroy'])->name('bookings.destroy');
     });
 });
 

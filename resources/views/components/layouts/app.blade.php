@@ -31,6 +31,7 @@
                 <flux:navlist.item :href="route('workouts.index')" icon="bolt" wire:navigate :current="request()->routeIs('workouts.*')">{{ __('Workouts') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('goals.index')" icon="flag" wire:navigate :current="request()->routeIs('goals.*')">{{ __('Goals') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('history.index')" icon="clock" wire:navigate :current="request()->routeIs('history.*')">{{ __('History') }}</flux:navlist.item>
+                <flux:navlist.item :href="route('therapy.index')" icon="chat-bubble-left-right" wire:navigate :current="request()->routeIs('therapy.*')">{{ __('Sessions') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('coach')" icon="sparkles" wire:navigate :current="request()->routeIs('coach')">{{ __('Coach') }}</flux:navlist.item>
             </flux:navlist>
 
