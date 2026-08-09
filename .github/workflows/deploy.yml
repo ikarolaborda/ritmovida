@@ -19,14 +19,19 @@ permissions:
   contents: read
 
 env:
+  # Points at the aerolambdahtech account. The resource GROUP is called
+  # heartbeat-rg on both sides, but everything inside it was renamed, so the
+  # group name alone never tells you which account you are in. IMAGE_REPO
+  # stays 'heartbeat': that is the repository name inside acrritmovida,
+  # where the mirrored tags live.
   RG: heartbeat-rg
-  ACR: heartbeatacr37d0d3
-  REGISTRY: heartbeatacr37d0d3.azurecr.io
+  ACR: acrritmovida
+  REGISTRY: acrritmovida.azurecr.io
   IMAGE_REPO: heartbeat
-  MIGRATE_JOB: heartbeat-migrate
-  WEB_APP: heartbeat-web
-  QUEUE_APP: heartbeat-queue
-  SCHEDULER_APP: heartbeat-scheduler
+  MIGRATE_JOB: ritmovida-migrate
+  WEB_APP: ritmovida-web
+  QUEUE_APP: ritmovida-queue
+  SCHEDULER_APP: ritmovida-scheduler
 
 jobs:
   deploy:
