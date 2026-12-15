@@ -18,10 +18,8 @@ Use this when the Web Bluetooth flow is unavailable — typically on Safari, iOS
 
 ```bash
 cd tools/scale-bridge
-python3 -m venv .venv
+uv sync --locked
 source .venv/bin/activate
-pip install --upgrade pip
-pip install -e .
 ```
 
 ## Issue a token (from the Laravel app)
@@ -84,6 +82,5 @@ The bridge sends the standard consent command on connection. Registering a brand
 ## Test
 
 ```bash
-pip install -e '.[dev]'
-pytest
+uv run --locked --extra dev pytest
 ```

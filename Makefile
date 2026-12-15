@@ -101,13 +101,13 @@ key: ## Generate APP_KEY if missing.
 bridge: bridge-install bridge-run ## Install and run the Python scale bridge.
 
 bridge-install: ## Install the Python scale-bridge sidecar in a local venv.
-	cd tools/scale-bridge && python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip install -e .
+	cd tools/scale-bridge && uv sync --locked
 
 bridge-run: ## Run the scale-bridge sidecar against the local API.
 	cd tools/scale-bridge && .venv/bin/scale-bridge run --api-url $${APP_URL:-http://localhost:8080} --token $${SCALE_BRIDGE_TOKEN:?set SCALE_BRIDGE_TOKEN first}
 
 bridge-test: ## Run the Python sidecar test suite.
-	cd tools/scale-bridge && .venv/bin/pip install -e ".[dev]" >/dev/null && .venv/bin/pytest -q
+	cd tools/scale-bridge && uv run --locked --extra dev pytest -q
 
 issue-token: ## Issue a Sanctum token for the Python sidecar. Usage: make issue-token user=you@example.com
 	$(COMPOSE) exec $(APP) php artisan scale:issue-token $(user)

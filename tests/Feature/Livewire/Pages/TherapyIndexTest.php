@@ -12,7 +12,6 @@ use App\Models\TherapyGuardianConsent;
 use App\Models\TherapySlot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
 use PHPUnit\Framework\Attributes\Test;
@@ -178,12 +177,7 @@ final class TherapyIndexTest extends TestCase
         $theirs = TherapyBooking::factory()->create();
         $component = Volt::actingAs($this->aged(30))->test('pages.therapy.index');
 
-        try {
-            $component->call('cancel', $theirs->id);
-            $this->fail('A client cancelled a booking that was not theirs.');
-        } catch (ModelNotFoundException) {
-            /* The lookup is scoped to the signed-in user, so the row is simply not found. */
-        }
+        $component->call('cancel', $theirs->id)->assertNotFound();
 
         $this->assertSame(TherapyBookingStatusEnum::Confirmed, $theirs->refresh()->status);
     }

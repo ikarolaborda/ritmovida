@@ -102,7 +102,7 @@ services:
           path: docker/Dockerfile
 
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.31-alpine
     container_name: heartbeat-nginx
     restart: unless-stopped
     init: true
@@ -129,7 +129,7 @@ services:
           memory: 256m
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     container_name: heartbeat-postgres
     restart: unless-stopped
     shm_size: 256mb
@@ -137,6 +137,7 @@ services:
       POSTGRES_DB: ${DB_DATABASE:-heartbeat}
       POSTGRES_USER: ${DB_USERNAME:-heartbeat}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-heartbeat}
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_INITDB_ARGS: "--data-checksums"
     ports:
       # Host-published port is independent of the in-container DB_PORT (5432) so
@@ -161,7 +162,7 @@ services:
           memory: 1g
 
   redis:
-    image: redis:7-alpine
+    image: redis:8.12-alpine
     container_name: heartbeat-redis
     restart: unless-stopped
     init: true
@@ -253,7 +254,7 @@ services:
   # Optional pgAdmin for poking at the database. Start with:
   # `docker compose --profile tools up -d pgadmin` then visit http://localhost:5050.
   pgadmin:
-    image: dpage/pgadmin4:8.13
+    image: dpage/pgadmin4:9.20.0
     container_name: heartbeat-pgadmin
     profiles: ["tools"]
     restart: unless-stopped
@@ -276,7 +277,7 @@ services:
 # -----------------------------------------------------------------------------
 volumes:
   pgdata:
-    name: heartbeat_pgdata
+    name: ${POSTGRES_VOLUME:-heartbeat_pgdata}
   redisdata:
     name: heartbeat_redisdata
   app_vendor:

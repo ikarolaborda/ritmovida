@@ -6,7 +6,6 @@ namespace Tests\Feature\Livewire\Pages;
 
 use App\Models\Meal;
 use App\Models\User;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
 use PHPUnit\Framework\Attributes\Test;
@@ -82,9 +81,11 @@ final class MealsIndexTest extends TestCase
         $meal = Meal::factory()->for(User::factory())->create();
         $this->actingAs(User::factory()->create());
 
-        $this->expectException(ModelNotFoundException::class);
+        Volt::test('pages.meals.index')
+            ->call('deleteMeal', $meal->id)
+            ->assertNotFound();
 
-        Volt::test('pages.meals.index')->call('deleteMeal', $meal->id);
+        $this->assertModelExists($meal);
     }
 
     #[Test]

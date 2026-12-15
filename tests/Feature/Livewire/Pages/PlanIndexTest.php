@@ -24,6 +24,26 @@ final class PlanIndexTest extends TestCase
     }
 
     #[Test]
+    public function the_layout_only_initializes_checkout_when_paddle_is_configured(): void
+    {
+        $this->actingAs(User::factory()->create());
+        config(['cashier.client_side_token' => null, 'cashier.seller_id' => null]);
+
+        $this->get(route('plan'))->assertOk()
+            ->assertDontSee('cdn.paddle.com')
+            ->assertDontSee('Paddle.Initialize');
+
+        config(['cashier.client_side_token' => 'test-client-token']);
+        $this->get(route('plan'))->assertOk()
+            ->assertSee('cdn.paddle.com')
+            ->assertSee('Paddle.Initialize');
+
+        config(['cashier.client_side_token' => null, 'cashier.seller_id' => 1234]);
+        $this->get(route('plan'))->assertOk()
+            ->assertSee('Paddle.Initialize');
+    }
+
+    #[Test]
     public function it_shows_the_free_plan_for_a_plain_user(): void
     {
         $this->actingAs(User::factory()->create());

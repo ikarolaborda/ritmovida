@@ -12,7 +12,7 @@ class VoltServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        config(['livewire.component_layout' => 'components.layouts.app']);
     }
 
     /**

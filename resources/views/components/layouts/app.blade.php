@@ -11,10 +11,12 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @fluxAppearance
-        @paddleJS
+        @if (filled(config('cashier.client_side_token')) || filled(config('cashier.seller_id')))
+            @paddleJS
+        @endif
     </head>
     <body class="min-h-full bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
-        <flux:sidebar sticky stashable class="border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <flux:sidebar sticky collapsible="mobile" class="border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             <flux:sidebar.toggle class="lg:hidden" icon="x-mark" inset="left" />
 
             <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2 px-2 py-3">

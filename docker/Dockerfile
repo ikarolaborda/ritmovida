@@ -4,7 +4,7 @@
 #
 # Stages (each is reusable as a `target:` from docker-compose or `docker buildx build --target=...`):
 #
-#   base              shared PHP 8.5 runtime + extensions + composer + tini + unprivileged user
+#   base              shared PHP 8.6 runtime + extensions + composer + tini + unprivileged user
 #   composer-prod     `composer install --no-dev` with a BuildKit cache mount      → /app/vendor
 #   composer-dev      `composer install` (incl. dev deps) with a BuildKit cache mount
 #   node-deps         `npm ci` with a BuildKit cache mount                        → /app/node_modules
@@ -15,9 +15,11 @@
 #
 # The default `target` is `app-dev`. docker-compose.yml selects per service.
 
-ARG PHP_VERSION=8.5
-ARG NODE_VERSION=24
-ARG COMPOSER_VERSION=2
+ARG PHP_VERSION=8.6
+ARG NODE_VERSION=26
+ARG COMPOSER_VERSION=2.11
+# phpredis 6.3.0 fails to compile against PHP 8.6. Revisit at 6.4 stable.
+ARG PHPREDIS_VERSION=6.4.0RC3
 
 # -----------------------------------------------------------------------------
 # composer-bin — pinned composer image, used as a `COPY --from=` source.
@@ -60,12 +62,13 @@ RUN apk add --no-cache \
 # `install-php-extensions` (mlocati) is the de-facto standard for PHP Docker
 # images. It resolves the right system packages, pulls prebuilt extension
 # binaries where available, falls back to PECL when needed, and cleans up the
-# build toolchain afterwards — including the PHP 8.5 + redis case where the
+# build toolchain afterwards — including the PHP 8.6 + redis case where the
 # raw `pecl install redis` recipe currently breaks.
 ADD --chmod=0755 \
     https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions \
     /usr/local/bin/install-php-extensions
 
+ARG PHPREDIS_VERSION
 RUN install-php-extensions \
         bcmath \
         gd \
@@ -74,7 +77,7 @@ RUN install-php-extensions \
         pcntl \
         pdo_pgsql \
         pgsql \
-        redis \
+        redis-${PHPREDIS_VERSION} \
         zip \
     && rm -rf /tmp/* /var/cache/apk/*
 
@@ -149,7 +152,7 @@ WORKDIR /app
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     --mount=type=bind,source=package.json,target=package.json \
     --mount=type=bind,source=package-lock.json,target=package-lock.json \
-    npm ci --no-audit --no-fund
+    npm ci --ignore-scripts --no-audit --no-fund
 
 # -----------------------------------------------------------------------------
 # frontend-build — Vite production assets
@@ -220,7 +223,7 @@ CMD ["php", "artisan", "test", "--compact"]
 # runs `frankenphp run` with the bundled Caddyfile, which serves php_server
 # from {$SERVER_ROOT:-/app/public} — i.e. classic mode, not worker mode.
 # -----------------------------------------------------------------------------
-FROM dunglas/frankenphp:1-php8.5-alpine AS app-frankenphp
+FROM dunglas/frankenphp:1-php8.6-alpine AS app-frankenphp
 
 ENV APP_ENV=production \
     APP_DEBUG=false \
@@ -237,6 +240,7 @@ RUN apk add --no-cache poppler-utils \
 # extension set the app relies on. ext-redis is kept for parity with `base`
 # (and a future Redis switch); it is inert under the database cache/queue/session
 # drivers this deployment uses.
+ARG PHPREDIS_VERSION
 RUN install-php-extensions \
         bcmath \
         gd \
@@ -245,7 +249,7 @@ RUN install-php-extensions \
         pcntl \
         pdo_pgsql \
         pgsql \
-        redis \
+        redis-${PHPREDIS_VERSION} \
         zip \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 

@@ -7,7 +7,6 @@ namespace Tests\Feature\Livewire\Pages;
 use App\Models\Exercise;
 use App\Models\User;
 use App\Models\Workout;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
 use PHPUnit\Framework\Attributes\Test;
@@ -96,9 +95,11 @@ final class WorkoutsIndexTest extends TestCase
         $workout = Workout::factory()->for(User::factory())->create();
         $this->actingAs(User::factory()->create());
 
-        $this->expectException(ModelNotFoundException::class);
+        Volt::test('pages.workouts.index')
+            ->call('deleteWorkout', $workout->id)
+            ->assertNotFound();
 
-        Volt::test('pages.workouts.index')->call('deleteWorkout', $workout->id);
+        $this->assertModelExists($workout);
     }
 
     #[Test]
