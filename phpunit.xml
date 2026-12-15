@@ -18,6 +18,8 @@
         </include>
     </source>
     <php>
+        <ini name="memory_limit" value="512M"/>
+        <env name="APP_LOCALE" value="pt_BR" force="true"/>
         <!-- force="true" so these win over container/.env vars (Docker exposes APP_ENV=local,
              DB_CONNECTION=pgsql, …). Without it the test env leaks the real env: the suite runs
              non-hermetically on pgsql/redis AND app->environment() != 'testing', which disables
@@ -42,6 +44,7 @@
              variables_order). Laravel's Env repository reads $_SERVER BEFORE $_ENV, so the <env>
              values above are shadowed unless we also pin $_SERVER here. Without this the suite runs
              as env=local on pgsql and the test-mode CSRF bypass never engages. -->
+        <server name="APP_LOCALE" value="pt_BR" force="true"/>
         <server name="APP_ENV" value="testing" force="true"/>
         <server name="DB_CONNECTION" value="sqlite" force="true"/>
         <server name="DB_DATABASE" value=":memory:" force="true"/>

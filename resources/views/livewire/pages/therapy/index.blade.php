@@ -32,7 +32,7 @@ new class extends Component
      * @return Collection<int, TherapySlot>
      */
     #[Computed]
-    public function slots(): Collection
+    public function availableSlots(): Collection
     {
         if (! $this->eligibility()->allowsBooking()) {
             return collect();
@@ -85,7 +85,7 @@ new class extends Component
              * race is normal, not an error page: drop the stale selection,
              * recompute availability and say plainly what happened.
              */
-            unset($this->slots);
+            unset($this->availableSlots);
             $this->selectedSlotId = null;
             $this->addError('selectedSlotId', __('That time was just taken. Please choose another.'));
 
@@ -93,7 +93,7 @@ new class extends Component
         }
 
         $this->reset(['selectedSlotId', 'consentAccepted']);
-        unset($this->slots, $this->bookings);
+        unset($this->availableSlots, $this->bookings);
 
         session()->flash('status', __('Your session is booked.'));
     }
@@ -106,7 +106,7 @@ new class extends Component
 
         app(CancelTherapyBooking::class)->execute($booking);
 
-        unset($this->slots, $this->bookings);
+        unset($this->availableSlots, $this->bookings);
 
         session()->flash('status', __('Your session was cancelled.'));
     }
@@ -149,11 +149,11 @@ new class extends Component
         <flux:card class="space-y-4">
             <flux:heading size="lg">{{ __('Choose a time') }}</flux:heading>
 
-            @if ($this->slots()->isEmpty())
+            @if ($this->availableSlots()->isEmpty())
                 <flux:text>{{ __('There are no times available right now. Please check back soon.') }}</flux:text>
             @else
                 <flux:radio.group wire:model="selectedSlotId" :label="__('Available times')">
-                    @foreach ($this->slots() as $slot)
+                    @foreach ($this->availableSlots() as $slot)
                         <flux:radio
                             :value="$slot->id"
                             :label="$slot->starts_at->timezone($slot->practitioner_timezone)->translatedFormat('D j M Y, H:i')" />

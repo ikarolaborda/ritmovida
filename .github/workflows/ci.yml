@@ -18,22 +18,19 @@ jobs:
   test:
     name: Tests & Pint
     runs-on: ubuntu-latest
-    # Force JS actions onto Node24 ahead of GitHub's 2026-06-16 default flip, so
-    # actions with no Node24-major yet (shivammathur/setup-php@v2) stop warning.
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5'
-          extensions: pdo_sqlite, sqlite3, intl, bcmath, gd, zip
+          php-version: '8.6'
+          tools: composer:v2
+          extensions: pdo_sqlite, sqlite3, intl, mbstring, bcmath, gd, zip
           coverage: none
 
       - name: Cache Composer packages
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: vendor
           key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
@@ -41,6 +38,16 @@ jobs:
 
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Build frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run build
 
       - name: Prepare environment
         run: |
@@ -53,3 +60,39 @@ jobs:
 
       - name: Check formatting (Pint)
         run: vendor/bin/pint --test
+
+      - name: Test desktop and mobile journeys
+        env:
+          E2E_CHANNEL: chrome
+        run: npm run test:e2e
+
+  bridge:
+    name: Scale bridge (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.15']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Test scale bridge
+        working-directory: tools/scale-bridge
+        run: uv run --locked --extra dev --python ${{ matrix.python }} pytest -q
+
+  image:
+    name: Build and check production image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build FrankenPHP without publishing
+        run: docker build --target app-frankenphp -f docker/Dockerfile -t ritmovida:check .
+      - name: Check the production runtime
+        run: |
+          docker run --rm --entrypoint php ritmovida:check -r 'exit(extension_loaded("mbstring") && extension_loaded("redis") ? 0 : 1);'
+          docker run --rm --entrypoint php ritmovida:check artisan --version
+          docker run --rm --entrypoint composer ritmovida:check check-platform-reqs --no-dev
+          docker run -d --name ritmovida-check -p 127.0.0.1:8080:8080 \
+            -e APP_KEY="base64:$(openssl rand -base64 32)" \
+            -e SESSION_DRIVER=array -e CACHE_STORE=array -e LOG_CHANNEL=stderr ritmovida:check
+          trap 'docker rm -f ritmovida-check' EXIT
+          curl --fail --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/up

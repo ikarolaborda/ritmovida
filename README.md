@@ -8,14 +8,14 @@
 
 ---
 
-![PHP](https://img.shields.io/badge/PHP-8.5-777BB4?logo=php&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-8.6-777BB4?logo=php&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
-![Livewire](https://img.shields.io/badge/Livewire-3%20%2F%20Volt-FB70A9)
+![Livewire](https://img.shields.io/badge/Livewire-4%20%2F%20Volt-FB70A9)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-A personal fullstack health & fitness tracker built on Laravel 13 (PHP 8.5),
-Livewire 3 / Volt, Tailwind v4 + Flux, Postgres 17, Redis 7, and an embedded
+A personal fullstack health & fitness tracker built on Laravel 13 (PHP 8.6),
+Livewire 4 / Volt, Tailwind v4 + Flux, Postgres 19, Redis 8.12, and an embedded
 AI coach powered by [Prism PHP](https://prismphp.com) with Tavily web search.
 
 It ingests body-composition readings from a **Xiaomi Mi Body Composition Scale 2**
@@ -121,12 +121,12 @@ updates the same reading rather than duplicating it.
 
 | Layer        | Tech                                                        |
 | ------------ | ----------------------------------------------------------- |
-| Web / UI     | Livewire 3 + Volt SFCs, Flux UI, Tailwind v4, Alpine        |
+| Web / UI     | Livewire 4 + Volt SFCs, Flux UI, Tailwind v4, Alpine        |
 | HTTP API     | Sanctum-authenticated `/api/v1` for the sidecar             |
 | Domain       | Eloquent models, enums, policies, factories                 |
 | Bluetooth    | PHP decoder + Python `bleak` sidecar (shared 13-byte format)|
 | AI           | Prism PHP agent (`gpt-4o-mini` default) + Tavily web search |
-| Data         | Postgres 17 (`jsonb`, `timestamptz`), Redis 7               |
+| Data         | Postgres 19 (`jsonb`, `timestamptz`), Redis 8.12               |
 | Runtime      | Multi-stage Docker (app, nginx, queue, scheduler)           |
 
 ---
@@ -134,16 +134,25 @@ updates the same reading rather than duplicating it.
 ## Prerequisites
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (24+).
-- (Optional, for the BLE sidecar) Python **3.11+**.
+- (Optional, for the BLE sidecar) Python **3.11+** and [uv](https://docs.astral.sh/uv/).
 - An [OpenAI API key](https://platform.openai.com/api-keys) and a
   [Tavily search key](https://tavily.com).
 
-A direct (non-Docker) PHP 8.5 install is supported too, but the Docker stack
-is the recommended path.
+For a local install, use PHP 8.6, Composer 2.11 and Node.js 26.
 
 ---
 
 ## Quickstart (Docker)
+
+**Upgrading an existing PostgreSQL 17 database** — Stop writes and take a
+verified logical backup with `pg_dump --no-owner` while 17 is still running.
+Keep the old volume intact. Set `POSTGRES_VOLUME=heartbeat_pgdata19` in
+`.env` to select a new, empty volume for 19. Start only the database with
+`docker compose up -d postgres`, restore the dump with `psql`, and verify
+the row counts before starting the app and running pending migrations.
+Skip the copy and seed steps below for an existing installation.
+
+Start a new installation with these commands.
 
 ```bash
 cp .env.example .env
@@ -174,7 +183,7 @@ Useful targets (`make help` for the full list):
 | `make prod-build` / `make prod-up` | Build & run the `app-prod` stage |
 
 You can also run the conventional `composer dev` (server + queue + pail +
-vite) if you have PHP 8.5 locally, or `composer dev:docker` to boot the
+vite) if you have PHP 8.6 locally, or `composer dev:docker` to boot the
 stack and tail logs.
 
 ### Docker layout
@@ -186,7 +195,7 @@ rebuilds, and the build deps are dropped from the final image.
 
 | Stage            | Used by                              | Purpose                                                |
 | ---------------- | ------------------------------------ | ------------------------------------------------------ |
-| `base`           | every stage below                    | PHP 8.5 + extensions + composer + `tini` + non-root user |
+| `base`           | every stage below                    | PHP 8.6 + extensions + composer + `tini` + non-root user |
 | `composer-prod`  | `app-prod`, `ci`                     | `composer install --no-dev` with cache mount           |
 | `composer-dev`   | `app-dev`, `ci`                      | `composer install` (dev deps)                          |
 | `node-deps`      | `frontend-build`, `app-dev`          | `npm ci` with cache mount                              |
@@ -263,8 +272,7 @@ make issue-token user="you@example.com"
 
 # 2. Install the sidecar (Python 3.11+ required):
 cd tools/scale-bridge
-python3 -m venv .venv
-.venv/bin/pip install -e .
+uv sync --locked
 
 # 3. Run it (or use `make bridge-run` from the repo root):
 .venv/bin/scale-bridge run \
@@ -322,16 +330,28 @@ workout_plan / sources`, and persists the rendered Markdown as an
 ## Testing
 
 ```bash
-make test                            # full PHP suite (PHPUnit 12)
+make test                            # full PHP suite (PHPUnit 13)
 php artisan test --compact --filter Coach    # filter by name
 vendor/bin/pint --dirty --format agent       # format dirty files
+```
+
+The browser suite uses a temporary SQLite database and a simulated checkout
+SDK. Stop the Vite dev server and run these commands from the project root
+with PHP dependencies installed. Set `E2E_CHANNEL=chrome` to use an installed
+Chrome browser and skip the Chromium download.
+
+```bash
+npm ci
+npm run build
+npx playwright install chromium --only-shell
+npm run test:e2e
 ```
 
 The Python sidecar has a small pytest suite covering the decoder golden
 vectors and the API client (`respx` mocks `httpx`):
 
 ```bash
-make bridge-test                     # requires the venv from `make bridge`
+make bridge-test                     # uv installs the locked dependencies
 ```
 
 The PHP suite runs against SQLite by default (`phpunit.xml`), but every

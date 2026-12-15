@@ -6,7 +6,6 @@ namespace Tests\Feature\Livewire\Pages;
 
 use App\Models\Goal;
 use App\Models\User;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
 use PHPUnit\Framework\Attributes\Test;
@@ -68,8 +67,10 @@ final class GoalsIndexTest extends TestCase
         $goal = Goal::factory()->for(User::factory())->create();
         $this->actingAs(User::factory()->create());
 
-        $this->expectException(ModelNotFoundException::class);
+        Volt::test('pages.goals.index')
+            ->call('delete', $goal->id)
+            ->assertNotFound();
 
-        Volt::test('pages.goals.index')->call('delete', $goal->id);
+        $this->assertModelExists($goal);
     }
 }

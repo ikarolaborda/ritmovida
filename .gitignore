@@ -37,3 +37,5 @@ Thumbs.db
 
 # Agent working state
 .agent/
+/playwright-report/
+/test-results/

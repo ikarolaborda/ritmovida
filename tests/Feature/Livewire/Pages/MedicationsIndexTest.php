@@ -6,7 +6,6 @@ namespace Tests\Feature\Livewire\Pages;
 
 use App\Models\Medication;
 use App\Models\User;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
 use PHPUnit\Framework\Attributes\Test;
@@ -75,9 +74,11 @@ final class MedicationsIndexTest extends TestCase
         $medication = Medication::factory()->create();
         $this->actingAs(User::factory()->create());
 
-        $this->expectException(ModelNotFoundException::class);
+        Volt::test('pages.medications.index')
+            ->call('delete', $medication->id)
+            ->assertNotFound();
 
-        Volt::test('pages.medications.index')->call('delete', $medication->id);
+        $this->assertModelExists($medication);
     }
 
     #[Test]

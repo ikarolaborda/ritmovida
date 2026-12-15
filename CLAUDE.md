@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Heartbeat is a personal health & fitness tracker. It ingests body-composition readings from a **Xiaomi Mi Body Composition Scale 2** over Bluetooth, decodes them server-side, derives metrics, and surfaces trends plus AI coaching. Laravel 13 / PHP 8.5, Livewire 3 + Volt SFCs, Tailwind v4 + Flux, Postgres 17, Redis 7. It is not a medical device.
+Heartbeat is a personal health & fitness tracker. It ingests body-composition readings from a **Xiaomi Mi Body Composition Scale 2** over Bluetooth, decodes them server-side, derives metrics, and surfaces trends plus AI coaching. Laravel 13 / PHP 8.6, Livewire 4 + Volt SFCs, Tailwind v4 + Flux, Postgres 19, Redis 8.12. It is not a medical device.
 
 ## Commands
 
 The Docker stack is the primary path. The `Makefile` wraps `docker compose exec app …`; run `make help` for the full list.
 
-| Task | Make target | Direct (PHP 8.5 local) |
+| Task | Make target | Direct (PHP 8.6 local) |
 | --- | --- | --- |
 | Boot dev stack | `make up` (`up-watch` for live sync, `up-tools` for pgAdmin) | `composer dev` |
 | Run full test suite | `make test` | `php artisan test --compact` |
@@ -51,18 +51,18 @@ The Laravel Boost guidelines are specifically curated by Laravel maintainers for
 
 This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
 
-- php - 8.5
+- php - 8.6
 - laravel/framework (LARAVEL) - v13
 - laravel/prompts (PROMPTS) - v0
 - laravel/sanctum (SANCTUM) - v4
 - livewire/flux (FLUXUI_FREE) - v2
-- livewire/livewire (LIVEWIRE) - v3
+- livewire/livewire (LIVEWIRE) - v4
 - livewire/volt (VOLT) - v1
 - laravel/boost (BOOST) - v2
 - laravel/mcp (MCP) - v0
 - laravel/pail (PAIL) - v1
 - laravel/pint (PINT) - v1
-- phpunit/phpunit (PHPUNIT) - v12
+- phpunit/phpunit (PHPUNIT) - v13
 - tailwindcss (TAILWINDCSS) - v4
 
 ## Skills Activation

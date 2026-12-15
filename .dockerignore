@@ -63,3 +63,9 @@ tools/scale-bridge/.pytest_cache
 tools/scale-bridge/build
 tools/scale-bridge/dist
 tools/scale-bridge/*.egg-info
+**/.venv
+**/__pycache__
+**/.pytest_cache
+database/*.sqlite*
+playwright-report
+test-results
