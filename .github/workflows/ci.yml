@@ -26,7 +26,7 @@ jobs:
         with:
           php-version: '8.6'
           tools: composer:v2
-          extensions: pdo_sqlite, sqlite3, intl, bcmath, gd, zip
+          extensions: pdo_sqlite, sqlite3, intl, mbstring, bcmath, gd, zip
           coverage: none
 
       - name: Cache Composer packages
@@ -74,7 +74,7 @@ jobs:
         python: ['3.11', '3.15']
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Test scale bridge
         working-directory: tools/scale-bridge
         run: uv run --locked --extra dev --python ${{ matrix.python }} pytest -q
@@ -88,6 +88,7 @@ jobs:
         run: docker build --target app-frankenphp -f docker/Dockerfile -t ritmovida:check .
       - name: Check the production runtime
         run: |
+          docker run --rm --entrypoint php ritmovida:check -r 'exit(extension_loaded("mbstring") && extension_loaded("redis") ? 0 : 1);'
           docker run --rm --entrypoint php ritmovida:check artisan --version
           docker run --rm --entrypoint composer ritmovida:check check-platform-reqs --no-dev
           docker run -d --name ritmovida-check -p 127.0.0.1:8080:8080 \

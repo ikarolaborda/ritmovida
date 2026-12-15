@@ -73,6 +73,7 @@ RUN install-php-extensions \
         bcmath \
         gd \
         intl \
+        mbstring \
         opcache \
         pcntl \
         pdo_pgsql \
@@ -245,6 +246,7 @@ RUN install-php-extensions \
         bcmath \
         gd \
         intl \
+        mbstring \
         opcache \
         pcntl \
         pdo_pgsql \
