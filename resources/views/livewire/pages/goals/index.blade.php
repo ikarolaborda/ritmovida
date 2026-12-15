@@ -147,7 +147,7 @@ new class extends Component
             <flux:heading size="xl">{{ __('Goals') }}</flux:heading>
             <flux:text>{{ __('Targets the coach will optimize for.') }}</flux:text>
         </div>
-        <flux:button wire:click="newGoal" variant="primary" icon="plus">{{ __('Add goal') }}</flux:button>
+        <flux:button wire:cloak wire:click="newGoal" variant="primary" icon="plus">{{ __('Add goal') }}</flux:button>
     </header>
 
     @if ($showForm)

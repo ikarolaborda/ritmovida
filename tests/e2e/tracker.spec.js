@@ -49,6 +49,7 @@ test('a member registers, saves a goal and finds it after signing back in', asyn
     }
     await page.locator('form button[type=submit]').click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    await page.waitForLoadState('domcontentloaded');
     await expect(page.getByText('Hi, Test Member')).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.checkoutReady), { soft: true }).toBe(true);
 
