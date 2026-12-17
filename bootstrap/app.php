@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveSubscription;
+use App\Http\Middleware\SetApiLocale;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // runs after the session starts and the user resolves; falls through to APP_LOCALE otherwise.
         $middleware->web(append: [
             SetLocale::class,
+        ]);
+
+        $middleware->api(append: [
+            SetApiLocale::class,
         ]);
 
         $middleware->alias([

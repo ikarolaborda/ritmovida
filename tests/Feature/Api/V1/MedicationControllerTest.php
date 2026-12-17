@@ -33,7 +33,8 @@ final class MedicationControllerTest extends TestCase
 
         Medication::factory()->for($user)->hormonal()->create(['name' => 'Testosterone']);
 
-        $this->getJson('/api/v1/medications')
+        $this->withHeader('Accept-Language', str_replace('_', '-', app()->getLocale()))
+            ->getJson('/api/v1/medications')
             ->assertOk()
             ->assertJsonPath('data.0.name', 'Testosterone')
             ->assertJsonPath('data.0.category', 'hormonal')

@@ -43,7 +43,10 @@ use Prism\Prism\ValueObjects\Messages\UserMessage;
  */
 final class HealthCoachAgent
 {
-    public function __construct(private readonly User $user) {}
+    public function __construct(
+        private readonly User $user,
+        private readonly ?string $locale = null,
+    ) {}
 
     /**
      * Synchronous round-trip — returns the final Prism response after any tool
@@ -180,12 +183,12 @@ final class HealthCoachAgent
     }
 
     /**
-     * The coach must answer in the user's chosen locale, not merely mirror the language of the last
-     * message. Falls back to the active app locale when the user has no explicit preference.
+     * The API may supply a per-request language. Web and background callers
+     * keep the member's saved preference and application fallback.
      */
     private function languageDirective(): string
     {
-        $locale = $this->user->locale ?: app()->getLocale();
+        $locale = $this->locale ?? ($this->user->locale ?: app()->getLocale());
 
         $language = match (true) {
             str_starts_with($locale, 'pt') => 'Brazilian Portuguese (pt-BR)',

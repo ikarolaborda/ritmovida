@@ -43,7 +43,10 @@ final class StreamCoachReplyController
             return response()->json($decision->toArray(), JsonResponse::HTTP_TOO_MANY_REQUESTS);
         }
 
-        return response()->stream(function () use ($request, $conversation): void {
+        // Stream callbacks run after the API middleware restores the application locale.
+        $locale = $request->routeIs('api.*') ? app()->getLocale() : null;
+
+        return response()->stream(function () use ($request, $conversation, $locale): void {
             @set_time_limit(130);
 
             // Survive a client disconnect long enough to record a defined state
@@ -102,7 +105,7 @@ final class StreamCoachReplyController
                 // FULL reply — leaving the client a complete answer on the next
                 // load instead of the truncated turn a mid-loop break would save.
                 // Frames written after a disconnect are harmlessly discarded.
-                foreach ((new HealthCoachAgent($request->user()))->streamReply($conversation) as $delta) {
+                foreach ((new HealthCoachAgent($request->user(), $locale))->streamReply($conversation) as $delta) {
                     $frame(json_encode(['delta' => $delta], JSON_THROW_ON_ERROR));
                 }
 
@@ -125,7 +128,7 @@ final class StreamCoachReplyController
                  * error bubble frozen into the history (which also leaked raw
                  * exception text to the user).
                  */
-                $frame(json_encode(['message' => __('I couldn\'t reach the coach service.')], JSON_THROW_ON_ERROR), 'error');
+                $frame(json_encode(['message' => __('I couldn\'t reach the coach service.', [], $locale)], JSON_THROW_ON_ERROR), 'error');
             } finally {
                 $lock->release();
 

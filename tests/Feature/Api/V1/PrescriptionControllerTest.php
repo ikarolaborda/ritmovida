@@ -200,7 +200,8 @@ final class PrescriptionControllerTest extends TestCase
 
         $file = UploadedFile::fake()->createWithContent('guia.pdf', '%PDF-1.4 prescription bytes');
 
-        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+        $this->withHeader('Accept-Language', str_replace('_', '-', app()->getLocale()))
+            ->postJson('/api/v1/prescriptions', ['file' => $file])
             ->assertCreated()
             ->assertJsonPath('data.status', 'failed')
             ->assertJsonPath('data.error', 'no_api_key')
@@ -224,7 +225,8 @@ final class PrescriptionControllerTest extends TestCase
 
         $file = UploadedFile::fake()->createWithContent('blank.png', 'fake png bytes');
 
-        $this->postJson('/api/v1/prescriptions', ['file' => $file])
+        $this->withHeader('Accept-Language', str_replace('_', '-', app()->getLocale()))
+            ->postJson('/api/v1/prescriptions', ['file' => $file])
             ->assertCreated()
             ->assertJsonPath('data.status', 'parsed')
             ->assertJsonCount(0, 'data.items')
