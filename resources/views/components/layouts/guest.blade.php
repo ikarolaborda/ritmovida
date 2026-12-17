@@ -17,7 +17,7 @@
                 <p>{{ __('Your daily health companion.') }}</p>
             </div>
             <section class="rv-account">
-                <div class="flex items-center justify-between gap-2 md:justify-end">
+                <div class="flex flex-wrap items-center justify-between gap-2 md:justify-end">
                     <div class="rv-wordmark md:hidden!"><x-app-logo class="size-6" /> Ritmovida</div>
                     <form method="GET" class="rv-language">
                         <flux:icon.globe-alt class="size-4" />

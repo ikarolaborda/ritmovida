@@ -19,7 +19,11 @@ ARG PHP_VERSION=8.6
 ARG NODE_VERSION=26
 ARG COMPOSER_VERSION=2.11
 # phpredis 6.3.0 fails to compile against PHP 8.6. Revisit at 6.4 stable.
-ARG PHPREDIS_VERSION=6.4.0RC3
+# The runtime images no longer consistently ship a pecl executable. Mount
+# the verified source into both builds, compiling against each image's PHP ABI.
+FROM scratch AS redis-source
+ADD --checksum=sha256:c5d77fdc847ace8168e5aa6167257d0c5fd0e4eda12c27477733f1548fd98b92 \
+    https://pecl.php.net/get/redis-6.4.0RC3.tgz /redis.tgz
 
 # -----------------------------------------------------------------------------
 # composer-bin — pinned composer image, used as a `COPY --from=` source.
@@ -61,14 +65,11 @@ RUN apk add --no-cache \
 
 # `install-php-extensions` (mlocati) is the de-facto standard for PHP Docker
 # images. It resolves the right system packages, pulls prebuilt extension
-# binaries where available, falls back to PECL when needed, and cleans up the
-# build toolchain afterwards — including the PHP 8.6 + redis case where the
-# raw `pecl install redis` recipe currently breaks.
+# binaries where available, and cleans up the build toolchain afterwards.
 ADD --chmod=0755 \
     https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions \
     /usr/local/bin/install-php-extensions
 
-ARG PHPREDIS_VERSION
 RUN install-php-extensions \
         bcmath \
         gd \
@@ -78,9 +79,16 @@ RUN install-php-extensions \
         pcntl \
         pdo_pgsql \
         pgsql \
-        redis-${PHPREDIS_VERSION} \
         zip \
     && rm -rf /tmp/* /var/cache/apk/*
+
+RUN --mount=from=redis-source,source=/redis.tgz,target=/tmp/redis.tgz \
+    docker-php-source extract \
+    && mkdir -p /usr/src/php/ext/redis \
+    && tar -xzf /tmp/redis.tgz -C /usr/src/php/ext/redis --strip-components=1 \
+    && docker-php-ext-install -j2 redis \
+    && docker-php-source delete \
+    && php -r 'exit(extension_loaded("redis") ? 0 : 1);'
 
 # Composer binary comes from the official composer image (via the
 # `composer-bin` stage) to avoid re-running an installer script on every build.
@@ -241,7 +249,6 @@ RUN apk add --no-cache poppler-utils \
 # extension set the app relies on. ext-redis is kept for parity with `base`
 # (and a future Redis switch); it is inert under the database cache/queue/session
 # drivers this deployment uses.
-ARG PHPREDIS_VERSION
 RUN install-php-extensions \
         bcmath \
         gd \
@@ -251,9 +258,16 @@ RUN install-php-extensions \
         pcntl \
         pdo_pgsql \
         pgsql \
-        redis-${PHPREDIS_VERSION} \
         zip \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+RUN --mount=from=redis-source,source=/redis.tgz,target=/tmp/redis.tgz \
+    docker-php-source extract \
+    && mkdir -p /usr/src/php/ext/redis \
+    && tar -xzf /tmp/redis.tgz -C /usr/src/php/ext/redis --strip-components=1 \
+    && docker-php-ext-install -j2 redis \
+    && docker-php-source delete \
+    && php -r 'exit(extension_loaded("redis") ? 0 : 1);'
 
 # Production opcache tuning (timestamp validation off — the image is immutable).
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-heartbeat.ini

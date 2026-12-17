@@ -137,6 +137,8 @@
     overflow-wrap: anywhere;
 }
 .rv-language {
+    min-width: 0;
+    max-width: 100%;
     display: flex;
     align-items: center;
     font-size: .82rem;
@@ -146,7 +148,7 @@
     background: var(--rv-soft);
     border-radius: 999px;
 }
-.rv-language select { cursor: pointer; max-width: 100%; }
+.rv-language select { cursor: pointer; min-width: 0; max-width: 100%; }
 .rv-language option { background: var(--rv-paper); }
 .rv-account [data-flux-button], .rv-account input[type=email],
 .rv-account input[type=password], .rv-account input[type=text] { min-height: 2.9rem; }
@@ -391,4 +393,11 @@ body [data-flux-callout] { border-radius: 1.2rem; }
 }
 @media (width >= 40rem) {
     header .rv-segments > button { white-space: nowrap; min-width: 5rem; }
+}
+
+@media (width < 23rem) {
+    .rv-account { padding-inline: 1rem; }
+    .rv-account .rv-wordmark { font-size: 1.05rem; gap: .25rem; }
+    .rv-language { padding-inline: .45rem; }
+    .rv-language svg { display: none; }
 }
