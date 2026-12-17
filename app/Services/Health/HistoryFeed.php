@@ -55,7 +55,7 @@ final class HistoryFeed
             ->get()
             ->map(function (ScaleReading $r): array {
                 $fat = $r->bodyComposition?->body_fat_pct;
-                $summary = $r->weightInKg().' kg'.($fat !== null ? ' · '.$fat.'% '.__('Body fat') : '');
+                $summary = MetricFormatter::number($r->weightInKg()).' kg'.($fat !== null ? ' · '.MetricFormatter::number($fat).'% '.__('Body fat') : '');
 
                 return $this->item($r->measured_at, 'measurement', 'scale', __('Measurement'), $summary);
             })
@@ -76,7 +76,7 @@ final class HistoryFeed
             ->get()
             ->map(function (Meal $m): array {
                 $foods = $m->items->map(fn ($i) => $i->food?->name)->filter()->implode(', ');
-                $summary = $m->totalCalories().' kcal'.($foods !== '' ? ' · '.$foods : '');
+                $summary = MetricFormatter::number($m->totalCalories()).' kcal'.($foods !== '' ? ' · '.$foods : '');
 
                 return $this->item($m->logged_at, 'meal', 'cake', __(ucfirst($m->type->value)), $summary);
             })
@@ -97,7 +97,7 @@ final class HistoryFeed
             ->get()
             ->map(function (Workout $w): array {
                 $names = $w->sets->map(fn ($s) => $s->exercise?->name)->filter()->map(fn (string $name): string => __($name))->implode(', ');
-                $summary = ((int) $w->calories_kcal).' kcal'.($names !== '' ? ' · '.$names : '');
+                $summary = MetricFormatter::number((int) $w->calories_kcal).' kcal'.($names !== '' ? ' · '.$names : '');
 
                 return $this->item($w->started_at, 'workout', 'bolt', __('Workout'), $summary);
             })
@@ -118,13 +118,13 @@ final class HistoryFeed
             ->map(function (DailyLog $d): array {
                 $parts = [];
                 if ($d->steps !== null) {
-                    $parts[] = number_format($d->steps).' '.__('Steps');
+                    $parts[] = MetricFormatter::number($d->steps).' '.__('Steps');
                 }
                 if ($d->water_ml !== null) {
-                    $parts[] = $d->water_ml.' ml';
+                    $parts[] = MetricFormatter::number($d->water_ml).' ml';
                 }
                 if ($d->sleep_minutes !== null) {
-                    $parts[] = round($d->sleep_minutes / 60, 1).' h '.__('Sleep');
+                    $parts[] = MetricFormatter::number(round($d->sleep_minutes / 60, 1)).' h '.__('Sleep');
                 }
 
                 return $this->item($d->logged_on->startOfDay(), 'daily_log', 'document-text', __('Daily log'), implode(' · ', $parts) ?: '—');

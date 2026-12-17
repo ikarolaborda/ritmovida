@@ -151,6 +151,8 @@ new class extends Component
     }
 }; ?>
 
+@use('App\Services\Health\MetricFormatter')
+
 <div class="space-y-5">
     <header>
         <flux:button :href="route('measurements.index')" wire:navigate variant="ghost" size="sm" icon="arrow-left" class="-ms-3">
@@ -162,7 +164,7 @@ new class extends Component
     <flux:card class="flex flex-wrap items-center justify-between gap-5">
         <div>
             <flux:heading size="lg" level="2" class="rv-card-title">{{ __('Weight') }}</flux:heading>
-            <div class="mt-2 text-4xl font-semibold tracking-tight tabular-nums">{{ $reading->weightInKg() }} kg</div>
+            <div class="mt-2 text-4xl font-semibold tracking-tight tabular-nums">{{ MetricFormatter::number($reading->weightInKg()) }} kg</div>
         </div>
         @if ($this->bodyTypeLabel($bodyType))
             <span class="rounded-full bg-zinc-100 px-3 py-1 text-sm dark:bg-zinc-800">{{ $this->bodyTypeLabel($bodyType) }}</span>
@@ -209,7 +211,7 @@ new class extends Component
         @if ($targetRange !== null)
             <x-metric-stat
                 :label="__('Target weight range')"
-                :value="number_format($targetRange['min_kg'], 1).'–'.number_format($targetRange['max_kg'], 1)"
+                :value="MetricFormatter::number($targetRange['min_kg'], 1).'–'.MetricFormatter::number($targetRange['max_kg'], 1)"
                 unit="kg"
                 :hint="__('Keeps your current lean mass at a :min–:max% body-fat band. Estimated from scale readings — best used for trends.', ['min' => $targetRange['bf_min'], 'max' => $targetRange['bf_max']])"
             />
@@ -217,7 +219,7 @@ new class extends Component
 
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             @foreach ($stats as $stat)
-                <x-metric-stat :label="$stat['label']" :value="$stat['value']" :unit="$stat['unit']" :hint="$stat['hint'] ?? null" />
+                <x-metric-stat :label="$stat['label']" :value="$stat['value'] !== null ? MetricFormatter::number($stat['value']) : null" :unit="$stat['unit']" :hint="$stat['hint'] ?? null" />
             @endforeach
         </div>
     @endif

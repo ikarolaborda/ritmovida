@@ -1,3 +1,5 @@
+@use('App\Services\Health\MetricFormatter')
+
 @props([
     'label',
     'value' => null,
@@ -48,7 +50,7 @@
     </div>
 
     <div class="flex items-baseline gap-1">
-        <span class="text-3xl font-semibold tracking-tight tabular-nums">{{ $value !== null ? $value : '—' }}</span>
+        <span class="text-3xl font-semibold tracking-tight tabular-nums">{{ $value !== null ? MetricFormatter::number($value) : '—' }}</span>
         @if ($value !== null && $unit)
             <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ $unit }}</span>
         @endif

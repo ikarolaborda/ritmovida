@@ -156,10 +156,18 @@ new class extends Component
     }
 }; ?>
 
+@use('App\Services\Health\MetricFormatter')
+
 <div class="space-y-5">
     @php
-        $weight = fn ($value) => \Illuminate\Support\Number::format($value, maxPrecision: 2, locale: app()->getLocale());
-        $quantity = fn ($value, $decimals = 0) => \Illuminate\Support\Number::format($value, precision: $decimals, locale: app()->getLocale());
+        $needsProfile = ! $energy->balanceAvailable() && $latestReading && $profileIncomplete;
+        $balanceHint = match (true) {
+            $needsProfile => __('Complete profile'),
+            ! $energy->balanceAvailable() => __('Add a scale reading to compute this'),
+            $energy->balanceKcal === 0 => __('Balanced'),
+            $energy->isDeficit() => __('Calorie deficit today'),
+            default => __('Calorie surplus today'),
+        };
     @endphp
     <header class="flex items-center justify-between gap-3">
         <div>
@@ -178,17 +186,20 @@ new class extends Component
                 <h2 class="rv-card-title">{{ __('Weight progress') }}</h2>
                 <a href="{{ route($targetRoute, $weightTarget ? [] : ['add' => 1]) }}" wire:navigate class="rv-badge">
                     <flux:icon.flag class="size-3.5" />
-                    {{ $weightTarget ? __('Goal: :weight kg', ['weight' => $weight($weightTarget)]) : __('Set a goal') }}
+                    {{ $weightTarget ? __('Goal: :weight kg', ['weight' => MetricFormatter::number($weightTarget)]) : __('Set a goal') }}
                 </a>
             </div>
             <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <strong class="text-3xl font-semibold tracking-tight">{{ $latestReading ? $weight($latestReading->weightInKg()) . ' kg' : '— kg' }}</strong>
+                <strong class="text-3xl font-semibold tracking-tight">{{ $latestReading ? MetricFormatter::number($latestReading->weightInKg()) . ' kg' : '— kg' }}</strong>
                 <span class="text-sm text-(--rv-muted)">{{ $latestReading ? __('Last measured :time', ['time' => $latestReading->measured_at->diffForHumans()]) : __('No reading yet') }}</span>
             </div>
             <div class="rv-weight-chart" wire:ignore
                 x-data="weightChart(@js($weightSeries), @js($weightRanges), @js(today()->toDateString()))">
                 <div class="relative min-h-48 flex-1">
-                    <canvas x-ref="plot" x-show="hasPoints" role="img" aria-label="{{ __('Weight trend') }}"></canvas>
+                    {{-- Chart.js restores the canvas's original display style when switching ranges. --}}
+                    <div class="absolute inset-0" x-cloak x-show="hasPoints">
+                        <canvas x-ref="plot" role="img" aria-label="{{ __('Weight trend') }}"></canvas>
+                    </div>
                     <div class="rv-chart-empty" x-cloak x-show="!hasPoints">
                         <flux:icon.scale class="size-7 text-(--rv-blue)" />
                         <span>{{ $latestReading ? __('No readings in this period') : __('Start with your first weigh-in') }}</span>
@@ -248,7 +259,7 @@ new class extends Component
                                     <path d="M1 {{ 10 + $end * 6 }} L35 {{ 10 - $end * 6 }} V22 H1Z" fill="currentColor" opacity=".15"/>
                                     <path d="M1 {{ 10 + $end * 6 }} L35 {{ 10 - $end * 6 }}" fill="none" stroke="currentColor" stroke-width="2"/>
                                 </svg>
-                                <strong>{{ ($delta > 0 ? '+' : '') . $weight($delta) }} kg</strong>
+                                <strong>{{ ($delta > 0 ? '+' : '') . MetricFormatter::number($delta) }} kg</strong>
                                 <span class="flex items-center gap-1">
                                     <flux:icon :name="$delta == 0 ? 'arrow-right' : ($delta > 0 ? 'arrow-up' : 'arrow-down')" class="size-4 shrink-0 text-(--rv-blue)" />
                                     {{ $delta == 0 ? __('No change') : ($delta > 0 ? __('Gain') : __('Loss')) }}
@@ -278,18 +289,18 @@ new class extends Component
         <flux:card>
             <h2 class="rv-card-title">{{ __('Daily activity') }}</h2>
             <div class="rv-stats">
-                <x-daily-stat icon="cake" :label="__('Today\'s kcal')" :value="$quantity($energy->foodKcal).' '.__('kcal')" :href="route('meals.index')" />
-                <x-daily-stat icon="bolt" :label="__('Exercise')" :value="$quantity($energy->exerciseKcal).' '.__('kcal')" :href="route('workouts.index')" />
-                <x-daily-stat icon="fire" :label="__('Movement')" :value="$quantity($energy->movementKcal).' '.__('kcal')" :hint="$energy->movementKcal ? __('Active energy outside workouts') : __('Sync your watch to fill this in')" />
-                <x-daily-stat icon="chart-bar" :label="__('Energy balance')" :value="$energy->balanceAvailable() ? ($energy->balanceKcal > 0 ? '+' : '').$quantity($energy->balanceKcal).' '.__('kcal') : '—'"
-                    :hint="$energy->balanceAvailable() ? ($energy->isDeficit() ? __('Calorie deficit today') : __('Calorie surplus today')) : __('Add a scale reading to compute this')" />
+                <x-daily-stat icon="cake" :label="__('Today\'s kcal')" :value="MetricFormatter::number($energy->foodKcal).' '.__('kcal')" :href="route('meals.index')" />
+                <x-daily-stat icon="bolt" :label="__('Exercise')" :value="MetricFormatter::number($energy->exerciseKcal).' '.__('kcal')" :href="route('workouts.index')" />
+                <x-daily-stat icon="fire" :label="__('Movement')" :value="MetricFormatter::number($energy->movementKcal).' '.__('kcal')" :hint="$energy->movementKcal ? __('Active energy outside workouts') : __('Sync your watch to fill this in')" />
+                <x-daily-stat icon="chart-bar" :label="__('Energy balance')" :value="$energy->balanceAvailable() ? ($energy->balanceKcal > 0 ? '+' : '').MetricFormatter::number($energy->balanceKcal).' '.__('kcal') : '—'"
+                    :hint="$balanceHint" :href="$energy->balanceAvailable() ? null : ($needsProfile ? route('profile.edit') : route('measurements.index', ['add' => 1]))" />
             </div>
         </flux:card>
         <flux:card>
             <h2 class="rv-card-title">{{ __('Body metrics') }}</h2>
             <div class="rv-stats">
                 <x-daily-stat icon="heart" :label="__('Body score')" :value="$bodyScore !== null ? $bodyScore.' / 100' : '—'" :href="route('measurements.index')" />
-                <x-daily-stat icon="scale" :label="__('Body fat')" :value="$bodyFat !== null ? $bodyFat.' %' : '—'" :href="route('measurements.index')" />
+                <x-daily-stat icon="scale" :label="__('Body fat')" :value="$bodyFat !== null ? MetricFormatter::number($bodyFat).' %' : '—'" :href="route('measurements.index')" />
                 <x-daily-stat icon="flag" :label="__('Active goals')" :value="$activeGoals" :hint="$activeGoals > 0 ? __('In progress') : __('Define one in Goals')" :href="route('goals.index')" />
             </div>
         </flux:card>
@@ -303,7 +314,7 @@ new class extends Component
                     @php($ref = $weightReferences[$days] ?? null)
                     <div>
                         <flux:text>{{ __(':n days ago', ['n' => $days]) }}</flux:text>
-                        <flux:heading size="lg">{{ $ref ? $weight($ref['kg']).' kg' : '—' }}</flux:heading>
+                        <flux:heading size="lg">{{ $ref ? MetricFormatter::number($ref['kg']).' kg' : '—' }}</flux:heading>
                         @if ($ref)
                             <flux:text class="text-xs">{{ \Illuminate\Support\Carbon::parse($ref['t'])->isoFormat('ll') }}</flux:text>
                         @endif
@@ -340,9 +351,9 @@ new class extends Component
         <flux:heading size="sm">{{ __('Calorie deficit') }}</flux:heading>
         @if ($energy->balanceAvailable())
             <flux:text class="mt-1 text-sm text-zinc-500">
-                {{ __('Eaten') }} {{ $quantity($energy->foodKcal) }} {{ __('kcal') }}
-                &middot; {{ __('Burned') }} {{ $quantity($energy->bmrKcal + $energy->activeKcal()) }} {{ __('kcal') }}
-                ({{ __('BMR') }} {{ $quantity($energy->bmrKcal) }} + {{ __('exercise') }} {{ $quantity($energy->exerciseKcal) }} + {{ __('movement') }} {{ $quantity($energy->movementKcal) }})
+                {{ __('Eaten') }} {{ MetricFormatter::number($energy->foodKcal) }} {{ __('kcal') }}
+                &middot; {{ __('Burned') }} {{ MetricFormatter::number($energy->bmrKcal + $energy->activeKcal()) }} {{ __('kcal') }}
+                ({{ __('BMR') }} {{ MetricFormatter::number($energy->bmrKcal) }} + {{ __('exercise') }} {{ MetricFormatter::number($energy->exerciseKcal) }} + {{ __('movement') }} {{ MetricFormatter::number($energy->movementKcal) }})
             </flux:text>
 
             <div class="mt-4 flex items-center gap-3">
@@ -370,13 +381,13 @@ new class extends Component
         @if ($projection->trendAvailable)
             <flux:text class="mt-1 text-sm text-zinc-500">
                 @if ($projection->avgDailyBalanceKcal < 0)
-                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily deficit — about :rate kg per week.', ['days' => $projection->eligibleDays, 'kcal' => $quantity(abs($projection->avgDailyBalanceKcal)), 'rate' => $quantity(abs($projection->weeklyKgRate), 1)]) }}
+                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily deficit — about :rate kg per week.', ['days' => $projection->eligibleDays, 'kcal' => MetricFormatter::number(abs($projection->avgDailyBalanceKcal)), 'rate' => MetricFormatter::number(abs($projection->weeklyKgRate), 1)]) }}
                 @else
-                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily surplus — about :rate kg per week of gain.', ['days' => $projection->eligibleDays, 'kcal' => $quantity(abs($projection->avgDailyBalanceKcal)), 'rate' => $quantity(abs($projection->weeklyKgRate), 1)]) }}
+                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily surplus — about :rate kg per week of gain.', ['days' => $projection->eligibleDays, 'kcal' => MetricFormatter::number(abs($projection->avgDailyBalanceKcal)), 'rate' => MetricFormatter::number(abs($projection->weeklyKgRate), 1)]) }}
                 @endif
 
                 @if ($projection->etaDate !== null)
-                    {{ __('Keep this rate and you would reach :target kg around :date.', ['target' => $quantity($projection->goalTargetKg, 1), 'date' => \Illuminate\Support\Carbon::parse($projection->etaDate)->isoFormat('ll')]) }}
+                    {{ __('Keep this rate and you would reach :target kg around :date.', ['target' => MetricFormatter::number($projection->goalTargetKg, 1), 'date' => \Illuminate\Support\Carbon::parse($projection->etaDate)->isoFormat('ll')]) }}
                 @endif
             </flux:text>
         @else
@@ -388,9 +399,9 @@ new class extends Component
         @if ($projection->todayAvailable && $projection->remainingKcalToday !== null)
             <flux:text class="mt-2 text-sm">
                 @if ($projection->remainingKcalToday >= 0)
-                    {{ __('Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.', ['left' => $quantity($projection->remainingKcalToday), 'deficit' => $quantity($projection->todayRequiredDeficitKcal)]) }}
+                    {{ __('Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.', ['left' => MetricFormatter::number($projection->remainingKcalToday), 'deficit' => MetricFormatter::number($projection->todayRequiredDeficitKcal)]) }}
                 @else
-                    {{ __('Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.', ['over' => $quantity(abs($projection->remainingKcalToday)), 'deficit' => $quantity($projection->todayRequiredDeficitKcal), 'hours' => $projection->exerciseHoursToOffset]) }}
+                    {{ __('Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.', ['over' => MetricFormatter::number(abs($projection->remainingKcalToday)), 'deficit' => MetricFormatter::number($projection->todayRequiredDeficitKcal), 'hours' => $projection->exerciseHoursToOffset]) }}
                 @endif
             </flux:text>
         @endif

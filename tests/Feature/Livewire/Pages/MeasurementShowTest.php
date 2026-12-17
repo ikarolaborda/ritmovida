@@ -24,7 +24,7 @@ final class MeasurementShowTest extends TestCase
         $user = User::factory()->create();
         Profile::factory()->for($user)->create(['sex' => 'male']);
         $reading = ScaleReading::factory()->for($user)->create(['weight_g' => 80_000]);
-        $composition = BodyComposition::factory()->for($user)->create([
+        BodyComposition::factory()->for($user)->create([
             'scale_reading_id' => $reading->id,
             'body_score' => 72,
             'bmi' => 24.5,
@@ -35,7 +35,7 @@ final class MeasurementShowTest extends TestCase
         Volt::test('pages.measurements.show', ['reading' => $reading])
             ->assertOk()
             ->assertSee('72')
-            ->assertSee((string) $composition->bmi);
+            ->assertSee('24,5');
     }
 
     #[Test]
@@ -80,7 +80,7 @@ final class MeasurementShowTest extends TestCase
         Volt::test('pages.measurements.show', ['reading' => $reading])
             ->assertOk()
             ->assertSee(__('Target weight range'))
-            ->assertSee('75.0–77.7');
+            ->assertSee('75,0–77,7');
     }
 
     #[Test]

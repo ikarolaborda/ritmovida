@@ -225,6 +225,8 @@ new class extends Component
     }
 }; ?>
 
+@use('App\Services\Health\MetricFormatter')
+
 <div class="space-y-5">
     <header>
         <flux:heading size="xl" level="1">{{ __('Workouts') }}</flux:heading>
@@ -236,14 +238,14 @@ new class extends Component
             <div>
                 <flux:heading size="lg" level="2" class="rv-card-title">{{ __('Burned today') }}</flux:heading>
                 <div class="mt-1 flex items-baseline gap-2 tabular-nums">
-                    <span class="text-3xl font-semibold tracking-tight">{{ number_format($this->todayCalories) }}</span>
+                    <span class="text-3xl font-semibold tracking-tight">{{ MetricFormatter::number($this->todayCalories) }}</span>
                     <span class="text-sm text-zinc-500 dark:text-zinc-400">kcal</span>
                 </div>
             </div>
             <dl class="grid grid-cols-2 gap-3 border-zinc-100 max-sm:border-t max-sm:pt-4 sm:border-l sm:pl-6 dark:border-zinc-800">
                 <div>
                     <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Bodyweight used') }}</dt>
-                    <dd class="mt-1 text-lg font-medium tabular-nums sm:text-xl">{{ $this->bodyweightKg }} <span class="text-sm text-zinc-500 dark:text-zinc-400">kg</span></dd>
+                    <dd class="mt-1 text-lg font-medium tabular-nums sm:text-xl">{{ MetricFormatter::number($this->bodyweightKg) }} <span class="text-sm text-zinc-500 dark:text-zinc-400">kg</span></dd>
                 </div>
                 <div>
                     <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Recent sessions') }}</dt>
@@ -292,7 +294,7 @@ new class extends Component
                             <div class="flex items-center justify-between gap-2 pt-1 text-sm">
                                 <div class="flex items-center gap-2">
                                     <flux:text>{{ __('Calories') }}</flux:text>
-                                    <span class="font-medium tabular-nums" aria-live="polite">{{ $this->rowCalories($row) }} kcal</span>
+                                    <span class="font-medium tabular-nums" aria-live="polite">{{ MetricFormatter::number($this->rowCalories($row)) }} kcal</span>
                                 </div>
                                 <flux:button wire:click="removeRow({{ $index }})" variant="ghost" icon="trash" type="button" :aria-label="__('Delete').' · '.__('Exercise').' '.($index + 1)" />
                             </div>
@@ -342,7 +344,7 @@ new class extends Component
                                 <flux:button wire:click="deleteWorkout({{ $workout->id }})" wire:confirm="{{ __('Remove this workout?') }}" variant="ghost" icon="trash" :aria-label="__('Delete').' · '.$workout->started_at->isoFormat('ll, HH:mm')" />
                             </div>
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium tabular-nums dark:bg-zinc-800">{{ number_format((int) $workout->calories_kcal) }} kcal</span>
+                                <span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium tabular-nums dark:bg-zinc-800">{{ MetricFormatter::number((int) $workout->calories_kcal) }} kcal</span>
                                 @if ($workout->perceived_exertion)
                                     <flux:text class="text-xs">{{ __('RPE :n', ['n' => $workout->perceived_exertion]) }}</flux:text>
                                 @endif

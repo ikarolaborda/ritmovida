@@ -207,12 +207,13 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
                 await expect(progress.getByText(t('No readings in this period'))).toBeVisible();
             } else {
                 await expect(plot).toBeVisible();
+                await expect.poll(() => plot.evaluate(canvas => {
+                    if (!canvas.width || !canvas.height) return false;
+                    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                    return pixels.some(channel => channel !== 0);
+                })).toBe(true);
             }
         }
-        await expect.poll(() => plot.evaluate(canvas => {
-            const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-            return pixels.some(channel => channel !== 0);
-        })).toBe(true);
         await expect(changes).toContainText('-2 kg');
         await checkViewport(page);
         if (test.info().project.use.isMobile) {
@@ -338,9 +339,10 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
             await page.getByRole('button', { name: t('Add goal') }).click();
         }
         const target = page.getByRole('spinbutton');
-        await target.fill('68');
+        const savedGoal = locale === 'en' ? '/ 68.5 kg' : '/ 68,5 kg';
+        await target.fill('68.5');
         await page.getByRole('button', { name: t('Save'), exact: true }).click();
-        await expect(page.getByText(/\/ 68(?:\.0+)? kg/)).toBeVisible();
+        await expect(page.getByText(savedGoal, { exact: true })).toBeVisible();
         await openSidebar(page);
         await page.locator('[data-flux-profile]').click();
         await page.getByText(t('Sign out'), { exact: true }).click();
@@ -354,7 +356,7 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
         await expect.poll(() => page.evaluate(() => window.checkoutReady), { soft: true }).toBe(true);
         await page.reload();
         await expect(page.locator('html')).toHaveAttribute('lang', lang);
-        await expect(page.getByText(/\/ 68(?:\.0+)? kg/)).toBeVisible();
+        await expect(page.getByText(savedGoal, { exact: true })).toBeVisible();
     });
 
     test(`${lang}: the navigation, tracking forms, history and coach follow the profile language`, async ({ page, request }) => {

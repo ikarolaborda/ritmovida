@@ -271,6 +271,8 @@ new class extends Component
     }
 }; ?>
 
+@use('App\Services\Health\MetricFormatter')
+
 <div class="space-y-5">
     <header>
         <flux:heading size="xl" level="1">{{ __('Meals') }}</flux:heading>
@@ -282,9 +284,9 @@ new class extends Component
             <div>
                 <flux:heading size="lg" level="2" class="rv-card-title">{{ __("Today's kcal") }}</flux:heading>
                 <div class="mt-1 flex flex-wrap items-baseline gap-2 tabular-nums">
-                    <span class="text-3xl font-semibold tracking-tight">{{ number_format($this->todayTotals['kcal']) }}</span>
+                    <span class="text-3xl font-semibold tracking-tight">{{ MetricFormatter::number($this->todayTotals['kcal']) }}</span>
                     @if ($targetKcal)
-                        <span class="text-sm text-zinc-500 dark:text-zinc-400">/ {{ number_format($targetKcal) }}</span>
+                        <span class="text-sm text-zinc-500 dark:text-zinc-400">/ {{ MetricFormatter::number($targetKcal) }}</span>
                     @endif
                 </div>
                 @if ($targetKcal > 0)
@@ -297,7 +299,7 @@ new class extends Component
                 @foreach (['protein' => __('Protein'), 'carbs' => __('Carbs'), 'fat' => __('Fat')] as $key => $label)
                     <div>
                         <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ $label }}</dt>
-                        <dd class="mt-1 text-lg font-medium tabular-nums sm:text-xl">{{ $this->todayTotals[$key] }} <span class="text-sm text-zinc-500 dark:text-zinc-400">g</span></dd>
+                        <dd class="mt-1 text-lg font-medium tabular-nums sm:text-xl">{{ MetricFormatter::number($this->todayTotals[$key]) }} <span class="text-sm text-zinc-500 dark:text-zinc-400">g</span></dd>
                     </div>
                 @endforeach
             </dl>
@@ -340,7 +342,7 @@ new class extends Component
                             </div>
                             <div class="flex items-center justify-between gap-2 pt-1 text-sm">
                                 <flux:text>{{ __('Calories') }}</flux:text>
-                                <span class="font-medium tabular-nums" aria-live="polite">{{ $this->itemCalories($item) }} kcal</span>
+                                <span class="font-medium tabular-nums" aria-live="polite">{{ MetricFormatter::number($this->itemCalories($item)) }} kcal</span>
                             </div>
                         </div>
                     @endforeach
@@ -406,7 +408,7 @@ new class extends Component
                                     <flux:text class="text-xs tabular-nums">{{ $meal->logged_at->format('H:i') }}</flux:text>
                                 </div>
                                 <div class="flex items-center gap-1">
-                                    <span class="text-sm font-medium tabular-nums">{{ $meal->totalCalories() }} kcal</span>
+                                    <span class="text-sm font-medium tabular-nums">{{ MetricFormatter::number($meal->totalCalories()) }} kcal</span>
                                     <flux:button wire:click="deleteMeal({{ $meal->id }})" wire:confirm="{{ __('Remove this meal?') }}" variant="ghost" icon="trash" :aria-label="__('Delete').' · '.__(ucfirst($meal->type->value)).' '.$meal->logged_at->format('H:i')" />
                                 </div>
                             </div>

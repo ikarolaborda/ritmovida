@@ -29,7 +29,7 @@ final class MeasurementsIndexTest extends TestCase
 
         Volt::test('pages.measurements.index')
             ->assertSuccessful()
-            ->assertSee('72.35 kg');
+            ->assertSee('72,35 kg');
     }
 
     #[Test]
@@ -44,7 +44,7 @@ final class MeasurementsIndexTest extends TestCase
         Volt::test('pages.measurements.index')
             ->assertSuccessful()
             ->assertSee('Assim que você registrar uma leitura')
-            ->assertDontSee('88.88 kg');
+            ->assertDontSee('88,88 kg');
     }
 
     #[Test]
@@ -54,7 +54,7 @@ final class MeasurementsIndexTest extends TestCase
         $this->actingAs($user);
 
         $component = Volt::test('pages.measurements.index')
-            ->assertDontSee('81.2 kg');
+            ->assertDontSee('81,2 kg');
 
         ScaleReading::factory()->for($user)->create([
             'weight_g' => 81_200,
@@ -62,7 +62,7 @@ final class MeasurementsIndexTest extends TestCase
         ]);
 
         $component->dispatch('scale-reading-ingested', readingId: 1)
-            ->assertSee('81.2 kg');
+            ->assertSee('81,2 kg');
     }
 
     #[Test]

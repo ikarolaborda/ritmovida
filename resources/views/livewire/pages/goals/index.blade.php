@@ -148,6 +148,8 @@ new class extends Component
     }
 }; ?>
 
+@use('App\Services\Health\MetricFormatter')
+
 <div class="space-y-5">
     <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -212,13 +214,13 @@ new class extends Component
                     </div>
                     <div class="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
                         <div class="flex flex-wrap items-baseline gap-2">
-                            <span class="text-3xl font-semibold tracking-tight">{{ $progress['current_value'] ?? '—' }}</span>
-                            <span class="text-sm text-zinc-500 dark:text-zinc-400">/ {{ $progress['target_value'] }} {{ __($progress['unit']) }}</span>
+                            <span class="text-3xl font-semibold tracking-tight">{{ $progress['current_value'] !== null ? MetricFormatter::number($progress['current_value']) : '—' }}</span>
+                            <span class="text-sm text-zinc-500 dark:text-zinc-400">/ {{ MetricFormatter::number($progress['target_value']) }} {{ __($progress['unit']) }}</span>
                         </div>
                         @if ($progress['progress_percent'] !== null)
                             <span class="text-sm font-medium">{{ $progress['progress_percent'] }}%</span>
                         @elseif ($progress['delta'] !== null)
-                            <span class="text-sm text-[#5077bd] dark:text-blue-300">{{ $progress['delta'] > 0 ? '+' : '' }}{{ $progress['delta'] }} {{ __($progress['unit']) }}</span>
+                            <span class="text-sm text-[#5077bd] dark:text-blue-300">{{ $progress['delta'] > 0 ? '+' : '' }}{{ MetricFormatter::number($progress['delta']) }} {{ __($progress['unit']) }}</span>
                         @endif
                     </div>
                     @if ($progress['progress_percent'] !== null)

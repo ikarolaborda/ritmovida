@@ -131,6 +131,8 @@ new class extends Component
     }
 }; ?>
 
+@use('App\Services\Health\MetricFormatter')
+
 <div class="space-y-5">
     <header>
         <flux:heading size="xl" level="1">{{ __('Measurements') }}</flux:heading>
@@ -208,7 +210,7 @@ new class extends Component
                             </div>
                             <div class="text-sm font-medium tabular-nums">
                                 {{ $glucoseReading->value_mg_dl }} mg/dL
-                                <span class="text-zinc-500 dark:text-zinc-400">({{ $glucoseReading->valueInMillimolesPerLiter() }} mmol/L)</span>
+                                <span class="text-zinc-500 dark:text-zinc-400">({{ MetricFormatter::number($glucoseReading->valueInMillimolesPerLiter()) }} mmol/L)</span>
                             </div>
                         </li>
                     @endforeach
@@ -236,7 +238,7 @@ new class extends Component
                                     <time class="text-sm text-zinc-500 dark:text-zinc-400" datetime="{{ $reading->measured_at->toIso8601String() }}">
                                         {{ $reading->measured_at->isoFormat('ll, HH:mm') }}
                                     </time>
-                                    <div class="text-2xl font-semibold tracking-tight tabular-nums">{{ $reading->weightInKg() }} kg</div>
+                                    <div class="text-2xl font-semibold tracking-tight tabular-nums">{{ MetricFormatter::number($reading->weightInKg()) }} kg</div>
                                 </div>
                                 <flux:button :href="route('measurements.show', $reading)" wire:navigate variant="filled" size="sm" icon:trailing="chevron-right">{{ __('Details') }}</flux:button>
                             </div>
@@ -250,7 +252,7 @@ new class extends Component
                                     ] as $label => [$value, $unit])
                                         <div>
                                             <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ $label }}</dt>
-                                            <dd class="mt-1 font-medium tabular-nums">{{ $value !== null ? trim($value.' '.$unit) : '—' }}</dd>
+                                            <dd class="mt-1 font-medium tabular-nums">{{ $value !== null ? trim(MetricFormatter::number($value).' '.$unit) : '—' }}</dd>
                                         </div>
                                     @endforeach
                                 </dl>

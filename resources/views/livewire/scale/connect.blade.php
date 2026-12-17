@@ -92,6 +92,8 @@ new class extends Component
     }
 }; ?>
 
+@use('App\Services\Health\MetricFormatter')
+
 {{-- Blade does not run the @js() directive inside a Blade-component's
      attribute value, so we render the JSON via {{ Js::from() }} instead. --}}
 <flux:card x-data="scalePairing({{ Js::from($this->bluetoothConfig) }})" class="space-y-4">
@@ -137,18 +139,18 @@ new class extends Component
             <flux:heading level="3">{{ __('Latest reading') }}</flux:heading>
             <dl class="mt-3 grid grid-cols-2 gap-y-2 text-sm tabular-nums [&_dd]:text-right [&_dd]:font-medium dark:[&_dt]:text-zinc-400">
                 <dt class="text-zinc-500">{{ __('Weight') }}</dt>
-                <dd>{{ $this->lastReading->weightInKg() }} kg</dd>
+                <dd>{{ MetricFormatter::number($this->lastReading->weightInKg()) }} kg</dd>
                 @if ($this->lastReading->impedance_ohm)
                     <dt class="text-zinc-500">{{ __('Impedance') }}</dt>
-                    <dd>{{ $this->lastReading->impedance_ohm }} Ω</dd>
+                    <dd>{{ MetricFormatter::number($this->lastReading->impedance_ohm) }} Ω</dd>
                 @endif
                 @if ($this->lastReading->bodyComposition?->body_fat_pct)
                     <dt class="text-zinc-500">{{ __('Body fat') }}</dt>
-                    <dd>{{ $this->lastReading->bodyComposition->body_fat_pct }} %</dd>
+                    <dd>{{ MetricFormatter::number($this->lastReading->bodyComposition->body_fat_pct) }} %</dd>
                 @endif
                 @if ($this->lastReading->bodyComposition?->bmi)
                     <dt class="text-zinc-500">{{ __('BMI') }}</dt>
-                    <dd>{{ $this->lastReading->bodyComposition->bmi }}</dd>
+                    <dd>{{ MetricFormatter::number($this->lastReading->bodyComposition->bmi) }}</dd>
                 @endif
             </dl>
         </div>

@@ -5,7 +5,14 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
     testDir: './tests/e2e',
-    use: { channel: process.env.E2E_CHANNEL, baseURL, locale: 'en-US', timezoneId: 'UTC', trace: 'retain-on-failure' },
+    use: {
+        browserName: process.env.E2E_BROWSER || 'chromium',
+        channel: process.env.E2E_CHANNEL,
+        baseURL,
+        locale: 'en-US',
+        timezoneId: 'UTC',
+        trace: 'retain-on-failure',
+    },
     webServer: {
         command: `node tests/e2e/serve.mjs ${port}`,
         url: `${baseURL}/up`,

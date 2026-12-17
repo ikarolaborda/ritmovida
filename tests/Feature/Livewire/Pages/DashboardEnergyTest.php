@@ -75,6 +75,32 @@ final class DashboardEnergyTest extends TestCase
     }
 
     #[Test]
+    public function a_member_with_weight_but_no_profile_is_directed_to_complete_the_profile(): void
+    {
+        app()->setLocale('en');
+        $user = User::factory()->create();
+        ScaleReading::factory()->for($user)->create(['weight_g' => 70_000, 'measured_at' => now()]);
+
+        Volt::actingAs($user)->test('pages.dashboard')
+            ->assertSee('Complete profile')
+            ->assertDontSee('Add a scale reading to compute this');
+    }
+
+    #[Test]
+    public function equal_intake_and_expenditure_are_shown_as_balanced(): void
+    {
+        app()->setLocale('en');
+        $user = $this->userWithBmr(1_500);
+        $food = Food::factory()->create(['kcal_per_100g' => 500]);
+        $meal = Meal::factory()->for($user)->create(['logged_at' => now()]);
+        MealItem::factory()->create(['meal_id' => $meal->id, 'food_id' => $food->id, 'grams' => 300]);
+
+        Volt::actingAs($user)->test('pages.dashboard')
+            ->assertSee('Balanced')
+            ->assertDontSee('Calorie surplus today');
+    }
+
+    #[Test]
     public function it_does_not_call_ai_for_the_insight_when_no_api_key_is_configured(): void
     {
         app()->setLocale('en');
