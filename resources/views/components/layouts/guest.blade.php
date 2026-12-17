@@ -33,6 +33,7 @@
                     @if (session('status'))
                         <flux:callout variant="success" class="mb-4">{{ session('status') }}</flux:callout>
                     @endif
+                    <noscript>{{ __('Enable JavaScript to sign in or create an account.') }}</noscript>
                     {{ $slot }}
                 </div>
             </section>

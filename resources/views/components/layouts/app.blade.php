@@ -75,7 +75,9 @@
         </flux:sidebar>
 
         <flux:header class="items-center justify-between lg:hidden">
-            <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
+            <div class="size-10">
+                <flux:sidebar.toggle x-cloak icon="bars-2" inset="left" />
+            </div>
             <a class="rv-wordmark" href="{{ route('dashboard') }}" wire:navigate><x-app-logo class="size-6" /> Ritmovida</a>
             <a href="{{ route('coach') }}" wire:navigate aria-label="{{ __('Coach') }}" class="p-2"><flux:icon.sparkles class="size-5" /></a>
         </flux:header>

@@ -34,11 +34,11 @@ class extends Component
     }
 }; ?>
 
-<div>
+<div wire:cloak>
     <flux:heading size="xl" level="1">{{ __('Welcome back') }}</flux:heading>
     <flux:text class="mt-1">{{ __('Sign in to your Ritmovida account.') }}</flux:text>
 
-    <form wire:submit="login" class="mt-6 space-y-5">
+    <form wire:submit="login" method="post" class="mt-6 space-y-5">
         <flux:input
             wire:model="email"
             :label="__('Email')"

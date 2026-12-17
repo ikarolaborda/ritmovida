@@ -46,11 +46,11 @@ class extends Component
     }
 }; ?>
 
-<div>
+<div wire:cloak>
     <flux:heading size="xl" level="1">{{ __('Create your account') }}</flux:heading>
     <flux:text class="mt-1">{{ __('Start tracking your health in seconds.') }}</flux:text>
 
-    <form wire:submit="register" class="mt-6 space-y-5">
+    <form wire:submit="register" method="post" class="mt-6 space-y-5">
         <flux:input wire:model="name" :label="__('Name')" required autofocus autocomplete="name" />
         <flux:input wire:model="email" :label="__('Email')" type="email" required autocomplete="email" />
         <flux:input wire:model="password" :label="__('Password')" type="password" required autocomplete="new-password" viewable />

@@ -194,6 +194,8 @@
 }
 .rv-add:hover { opacity: .88; }
 .rv-sidebar ui-dropdown { display: block; }
+/* Reserve the menu's space until Flux can handle the first tap. */
+.rv-shell [data-flux-dropdown]:not(:defined) { visibility: hidden; }
 .rv-shell [data-flux-main] {
     max-width: 77rem;
     min-width: 0;

@@ -90,6 +90,38 @@ test.afterEach(async ({ page }) => {
     expect(await page.pageErrors({ filter: 'all' })).toEqual([]);
 });
 
+test('guest forms and quick add wait for their scripts on a slow connection', async ({ page, request }) => {
+    const { email, password } = await registerMember(request);
+    const nav = test.info().project.use.isMobile ? page.getByTestId('mobile-nav') : page.locator('[data-flux-sidebar]');
+
+    async function checkBeforeReady(navigate, control) {
+        const gate = Promise.withResolvers();
+        await page.route('**/flux/flux*.js*', async route => {
+            await gate.promise;
+            await route.continue();
+        }, { times: 1 });
+        try {
+            await navigate();
+            await expect(control).toBeAttached();
+            await expect(control).toBeHidden();
+        } finally {
+            gate.resolve();
+        }
+        await expect(control).toBeVisible();
+    }
+
+    for (const path of ['/register', '/login']) {
+        await checkBeforeReady(() => page.goto(path, { waitUntil: 'commit' }), page.locator('input[type=email]'));
+    }
+    await signIn(page, email, 'wrong-password');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('input[type=email]')).toHaveValue(email);
+    const quickAdd = nav.getByTestId('quick-add');
+    await checkBeforeReady(() => signIn(page, email, password), quickAdd);
+    await quickAdd.click();
+    await expect(nav.getByText('Log meal', { exact: true })).toBeVisible();
+});
+
 for (const locale of ['en', 'pt_BR', 'nl_BE']) {
     const t = translator(locale);
     const lang = locale.replace('_', '-');
