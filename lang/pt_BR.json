@@ -1,4 +1,6 @@
 {
+    "(and :count more error)": "(e mais :count erro)",
+    "(and :count more errors)": "(e mais :count erros)",
     "A simple journal for patterns and coaching. It does not replace CGM, finger-stick checks, or the schedule prescribed by your care team.": "Um diário simples para identificar padrões e orientar o acompanhamento. Ele não substitui CGM, medições capilares nem o cronograma definido pela sua equipe de saúde.",
     "After meal": "Após a refeição",
     "Bedtime": "Hora de dormir",

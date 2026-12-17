@@ -1,4 +1,6 @@
 {
+    "(and :count more error)": "(en nog :count fout)",
+    "(and :count more errors)": "(en nog :count fouten)",
     "A simple journal for patterns and coaching. It does not replace CGM, finger-stick checks, or the schedule prescribed by your care team.": "Een eenvoudig dagboek voor patronen en coaching. Het vervangt geen CGM, vingerprikmetingen of het meetschema van je zorgteam.",
     "After meal": "Na de maaltijd",
     "Bedtime": "Voor het slapengaan",

@@ -23,6 +23,24 @@ final class ApiLocaleTest extends TestCase
     use RefreshDatabase;
 
     #[Test]
+    public function validation_error_summaries_use_the_same_language_as_the_individual_fields(): void
+    {
+        foreach ([
+            'pt-BR' => ['(e mais 1 erro)', '(e mais 2 erros)'],
+            'nl-BE' => ['(en nog 1 fout)', '(en nog 2 fouten)'],
+            'en' => ['(and 1 more error)', '(and 2 more errors)'],
+        ] as $language => [$singular, $plural]) {
+            $headers = ['Accept-Language' => $language];
+            $this->postJson(route('api.v1.auth.login'), [], $headers)
+                ->assertUnprocessable()
+                ->assertJsonPath('message', fn (string $message): bool => str_ends_with($message, $singular));
+            $this->postJson(route('api.v1.auth.register'), [], $headers)
+                ->assertUnprocessable()
+                ->assertJsonPath('message', fn (string $message): bool => str_ends_with($message, $plural));
+        }
+    }
+
+    #[Test]
     public function guests_receive_localized_login_errors_without_a_session_or_a_persistent_locale_change(): void
     {
         app()->setLocale('en');
