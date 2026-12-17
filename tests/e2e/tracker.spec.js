@@ -278,10 +278,11 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
 
     test(`${lang}: a signed-in member can open each tracking page at compact widths in dark mode`, async ({ page, request }) => {
         const mobile = test.info().project.use.isMobile;
-        await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 768 });
         await page.emulateMedia({ colorScheme: 'dark' });
         const { email, password } = await registerMember(request, locale);
         await page.goto('/login');
+        // Firefox needs a document with viewport metadata before resizing a mobile page.
+        await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 768 });
         await checkViewport(page);
         await signIn(page, email, password);
         await expect(page).toHaveURL(/\/dashboard$/);
@@ -294,6 +295,75 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
             await expect(page.locator('[data-flux-main]')).toBeVisible();
             await checkViewport(page);
         }
+    });
+
+    test(`${lang}: booking requires consent and the chosen time survives a reload and cancellation`, async ({ page, request }) => {
+        const { email, password } = await registerMember(request, locale);
+        await page.goto('/therapy');
+        await signIn(page, email, password);
+        await expect(page).toHaveURL('/therapy');
+        const main = page.locator('[data-flux-main]');
+        const button = key => main.getByRole('button', { name: t(key), exact: true });
+        await main.getByText(t('Complete profile'), { exact: true }).click();
+        await expect(page).toHaveURL('/profile');
+        await main.locator('input[name="dob"]').fill('1990-02-25');
+        await main.locator('input[name="timezone"]').fill('Europe/Brussels');
+        await button('Save changes').click();
+        await expect(main.getByText(t('Profile updated.'), { exact: true })).toBeVisible();
+        await page.goto('/therapy');
+        const slot = main.locator('[data-flux-radio-cards]').first();
+        const start = (await slot.innerText()).match(/\d{2}:\d{2}/)?.[0];
+        expect(start).toBeTruthy();
+        await slot.click();
+        await button('Book this session').click();
+        const requiredConsent = {
+            en: 'To book, consent to sharing your name and session time.',
+            pt_BR: 'Para agendar, autorize o compartilhamento do seu nome e do horário da sessão.',
+            nl_BE: 'Geef toestemming om je naam en het tijdstip van de afspraak te delen voordat je boekt.',
+        };
+        await expect(main.getByText(requiredConsent[locale], { exact: true })).toBeVisible();
+        await expect(main.locator('time')).toHaveCount(0);
+        await main.getByRole('checkbox').click();
+        await button('Book this session').click();
+        await expect(main.getByText(t('Your session is booked.'), { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(main.locator('time')).toHaveAttribute('datetime', new RegExp('T' + start));
+        await checkViewport(page);
+        page.once('dialog', dialog => dialog.accept());
+        await button('Cancel').click();
+        await expect(main.getByText(t('Your session was cancelled.'), { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(main.getByText(t('Cancelled by you'), { exact: true })).toBeVisible();
+        await expect(button('Cancel')).toHaveCount(0);
+    });
+
+    test(`${lang}: a prescription upload can be removed when automatic parsing is unavailable`, async ({ page, request }) => {
+        const { email, password } = await registerMember(request, locale);
+        await page.goto('/prescriptions');
+        await signIn(page, email, password);
+        await expect(page).toHaveURL('/prescriptions');
+        const main = page.locator('[data-flux-main]');
+        await expect(main.getByText(t('AI parsing disabled — no API key configured.'))).toBeVisible();
+        const input = main.locator('input[type=file]');
+        await input.evaluate(element => {
+            element.addEventListener('livewire-upload-finish', () => element.dataset.uploaded = 'true', { once: true });
+        });
+        await input.setInputFiles({
+            name: 'sample.png', mimeType: 'image/png',
+            buffer: readFileSync(new URL('../../public/icon-192.png', import.meta.url)),
+        });
+        await expect(input).toHaveAttribute('data-uploaded', 'true');
+        await main.getByRole('button', { name: t('Upload & parse'), exact: true }).click();
+        await expect(main.getByText(t('AI parsing is unavailable (no API key configured). You can still add medications manually.'))).toBeVisible();
+        await page.reload();
+        await expect(main.getByText('sample.png', { exact: true })).toBeVisible();
+        await expect(main.getByText(t('Failed'), { exact: true })).toBeVisible();
+        await checkViewport(page);
+        page.once('dialog', dialog => dialog.accept());
+        await main.getByRole('button', { name: t('Delete') + ' sample.png', exact: true }).click();
+        await expect(main.getByText(t('No prescriptions uploaded yet.'))).toBeVisible();
+        await page.reload();
+        await expect(main.getByText('sample.png', { exact: true })).toHaveCount(0);
     });
 
     test(`${lang}: a member registers, saves a goal and finds it after signing back in`, async ({ page }) => {
