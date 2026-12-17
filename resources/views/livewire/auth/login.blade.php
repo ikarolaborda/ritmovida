@@ -35,7 +35,7 @@ class extends Component
 }; ?>
 
 <div>
-    <flux:heading size="lg">{{ __('Welcome back') }}</flux:heading>
+    <flux:heading size="xl" level="1">{{ __('Welcome back') }}</flux:heading>
     <flux:text class="mt-1">{{ __('Sign in to your Ritmovida account.') }}</flux:text>
 
     <form wire:submit="login" class="mt-6 space-y-5">

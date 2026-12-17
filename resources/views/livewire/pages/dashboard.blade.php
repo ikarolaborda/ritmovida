@@ -3,6 +3,7 @@
 use App\Actions\Health\GenerateEnergyBalanceInsight;
 use App\Enums\AiFeatureEnum;
 use App\Enums\GoalStatusEnum;
+use App\Enums\GoalTypeEnum;
 use App\Enums\VitalKindEnum;
 use App\Models\ScaleReading;
 use App\Models\VitalReading;
@@ -88,67 +89,65 @@ new class extends Component
         $energy = $energyHistory->today()->balance;
 
         $deficitSeries = array_map(fn ($day): array => [
-            't' => \Illuminate\Support\Carbon::parse($day->date)->format('M j'),
+            't' => \Illuminate\Support\Carbon::parse($day->date)->isoFormat('D MMM'),
             'kcal' => $day->balance->balanceKcal,
         ], $energyHistory->days);
 
-        $latestReading = ScaleReading::query()
+        $readings = ScaleReading::query()
             ->where('user_id', $user->id)
             ->where('weight_g', '>', 0)
-            ->with('bodyComposition')
             ->orderByDesc('measured_at')
-            ->first();
+            ->orderByDesc('id');
 
+        $latestReading = (clone $readings)->with('bodyComposition')->first();
         $profile = $user->profile;
 
-        $weightSeries = ScaleReading::query()
-            ->where('user_id', $user->id)
-            ->where('weight_g', '>', 0)
-            ->orderByDesc('measured_at')
-            ->limit(30)
-            ->get(['measured_at', 'weight_g'])
-            ->reverse()
-            ->map(fn (ScaleReading $reading): array => [
-                't' => $reading->measured_at->format('M j'),
-                'kg' => round($reading->weight_g / 1000, 2),
-            ])
-            ->values()
-            ->all();
+        // Keep the last reading of each day for the chart. Compare with the
+        // last known weight before each cutoff, even on days with no readings.
+        $cutoffs = collect([3, 7, 14, 30, 60, 90])
+            ->mapWithKeys(fn (int $days): array => [$days => today()->subDays($days)]);
+        $references = [];
+        $daily = [];
+        $first = null;
 
-        // Reference snapshots: the most recent weight at or before each cutoff,
-        // for at-a-glance comparison. Null when no reading existed that far back.
-        $weightReferences = collect([7, 30, 60])->map(function (int $days) use ($user): array {
-            $cutoff = now()->subDays($days)->startOfDay();
+        foreach ($readings->select('measured_at', 'weight_g')->cursor() as $reading) {
+            $date = $reading->measured_at;
+            $point = ['t' => $date->toDateString(), 'kg' => $reading->weightInKg()];
+            $daily[$point['t']] ??= $point;
+            $first = $point;
 
-            $reading = ScaleReading::query()
-                ->where('user_id', $user->id)
-                ->where('weight_g', '>', 0)
-                ->where('measured_at', '<=', $cutoff)
-                ->orderByDesc('measured_at')
-                ->first();
+            foreach ($cutoffs as $days => $cutoff) {
+                if (! isset($references[$days]) && $date <= $cutoff) {
+                    $references[$days] = $point;
+                }
+            }
+        }
 
-            return [
-                'days' => $days,
-                'kg' => $reading !== null ? round($reading->weight_g / 1000, 2) : null,
-                'on' => $reading?->measured_at?->format('M j'),
-            ];
-        })->all();
+        $references[0] = $first;
+        $activeGoals = $user->goals()->where('status', GoalStatusEnum::Active->value)->latest()->get(['type', 'target_value']);
+        $target = $activeGoals->firstWhere('type', GoalTypeEnum::Weight)?->target_value;
 
         return [
             'user' => $user,
-            'weightReferences' => $weightReferences,
+            'weightReferences' => $references,
+            'weightTarget' => $target !== null ? (float) $target : ($profile?->target_weight_g ? $profile->target_weight_g / 1000 : null),
+            'targetRoute' => $target === null && $profile?->target_weight_g ? 'profile.edit' : 'goals.index',
+            'weightRanges' => [
+                ['label' => __('90D'), 'start' => today()->subDays(89)->toDateString()],
+                ['label' => __('6M'), 'start' => today()->subMonthsNoOverflow(6)->toDateString()],
+                ['label' => __('1Y'), 'start' => today()->subYearNoOverflow()->toDateString()],
+                ['label' => __('All'), 'start' => null],
+            ],
             'latestReading' => $latestReading,
             'bodyFat' => $latestReading?->bodyComposition?->body_fat_pct,
             'bodyScore' => $latestReading?->bodyComposition?->body_score,
-            'weightSeries' => $weightSeries,
+            'weightSeries' => array_reverse(array_values($daily)),
             'energy' => $energy,
             'projection' => $projection,
             'deficitSeries' => $deficitSeries,
             'latestRestingHr' => $this->latestVital($user, VitalKindEnum::RestingHeartRate),
             'latestBloodPressure' => $this->latestVital($user, VitalKindEnum::BloodPressure),
-            'activeGoals' => $user->goals()
-                ->where('status', GoalStatusEnum::Active->value)
-                ->count(),
+            'activeGoals' => $activeGoals->count(),
             'profileIncomplete' => $profile === null
                 || $profile->height_cm === null
                 || $profile->dob === null
@@ -157,90 +156,193 @@ new class extends Component
     }
 }; ?>
 
-<div class="space-y-6">
-    <header>
-        <flux:heading size="xl">{{ __('Hi, :name', ['name' => $user->name]) }}</flux:heading>
-        <flux:text>{{ __("Today's snapshot of your health.") }}</flux:text>
+<div class="space-y-5">
+    @php
+        $weight = fn ($value) => \Illuminate\Support\Number::format($value, maxPrecision: 2, locale: app()->getLocale());
+        $quantity = fn ($value, $decimals = 0) => \Illuminate\Support\Number::format($value, precision: $decimals, locale: app()->getLocale());
+    @endphp
+    <header class="flex items-center justify-between gap-3">
+        <div>
+            <flux:heading level="1" size="xl">{{ __('Hi, :name', ['name' => $user->name]) }}</flux:heading>
+            <flux:text class="mt-1">{{ __("Today's snapshot of your health.") }}</flux:text>
+        </div>
+        <div class="hidden items-center gap-2 text-sm text-zinc-600 sm:flex dark:text-zinc-300">
+            <flux:icon.calendar-days class="size-4" />
+            {{ today()->isoFormat('dddd, LL') }}
+        </div>
     </header>
 
-    @if ($profileIncomplete)
-        <flux:callout variant="warning" icon="user">
-            <flux:callout.heading>{{ __('Complete your profile to unlock body metrics') }}</flux:callout.heading>
-            <flux:callout.text>
-                {{ __('Body fat, muscle, water, and BMI need your height, date of birth, and sex. Without them the scale can only record weight.') }}
-            </flux:callout.text>
-            <x-slot name="actions">
-                <flux:button :href="route('profile.edit')" wire:navigate size="sm">{{ __('Complete profile') }}</flux:button>
-            </x-slot>
-        </flux:callout>
-    @endif
-
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <flux:card>
-            <flux:subheading>{{ __('Body score') }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ $bodyScore !== null ? $bodyScore . ' / 100' : '—' }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">{{ $bodyScore !== null ? __('From your latest reading') : __('Pair the scale to start') }}</flux:text>
+    <div class="rv-progress-grid">
+        <flux:card class="rv-progress" data-testid="weight-progress">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="rv-card-title">{{ __('Weight progress') }}</h2>
+                <a href="{{ route($targetRoute, $weightTarget ? [] : ['add' => 1]) }}" wire:navigate class="rv-badge">
+                    <flux:icon.flag class="size-3.5" />
+                    {{ $weightTarget ? __('Goal: :weight kg', ['weight' => $weight($weightTarget)]) : __('Set a goal') }}
+                </a>
+            </div>
+            <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <strong class="text-3xl font-semibold tracking-tight">{{ $latestReading ? $weight($latestReading->weightInKg()) . ' kg' : '— kg' }}</strong>
+                <span class="text-sm text-(--rv-muted)">{{ $latestReading ? __('Last measured :time', ['time' => $latestReading->measured_at->diffForHumans()]) : __('No reading yet') }}</span>
+            </div>
+            <div class="rv-weight-chart" wire:ignore
+                x-data="weightChart(@js($weightSeries), @js($weightRanges), @js(today()->toDateString()))">
+                <div class="relative min-h-48 flex-1">
+                    <canvas x-ref="plot" x-show="hasPoints" role="img" aria-label="{{ __('Weight trend') }}"></canvas>
+                    <div class="rv-chart-empty" x-cloak x-show="!hasPoints">
+                        <flux:icon.scale class="size-7 text-(--rv-blue)" />
+                        <span>{{ $latestReading ? __('No readings in this period') : __('Start with your first weigh-in') }}</span>
+                        @if ($latestReading)
+                            <button type="button" class="cursor-pointer underline underline-offset-4" @click="select(3)">{{ __('Show all readings') }}</button>
+                        @else
+                            <flux:button size="sm" variant="primary" :href="route('measurements.index', ['add' => 1])" wire:navigate>{{ __('Connect scale') }}</flux:button>
+                        @endif
+                    </div>
+                </div>
+                <div class="rv-segments" role="group" aria-label="{{ __('Period') }}">
+                    @foreach ($weightRanges as $index => $range)
+                        <button type="button" @click="select({{ $index }})" :aria-pressed="selected === {{ $index }} ? 'true' : 'false'">{{ $range['label'] }}</button>
+                    @endforeach
+                </div>
+            </div>
         </flux:card>
 
-        <flux:card>
-            <flux:subheading>{{ __('Weight') }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ $latestReading ? $latestReading->weightInKg() . ' kg' : '— kg' }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">
-                {{ $latestReading ? __('Last measured :time', ['time' => $latestReading->measured_at->diffForHumans()]) : __('No reading yet') }}
-            </flux:text>
-        </flux:card>
-
-        <flux:card>
-            <flux:subheading>{{ __('Body fat') }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ $bodyFat ? $bodyFat . ' %' : '— %' }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">{{ $bodyFat ? __('From your latest reading') : __('Pair the scale to start') }}</flux:text>
-        </flux:card>
-
-        <flux:card>
-            <flux:subheading>{{ __('Active goals') }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ $activeGoals }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">{{ $activeGoals > 0 ? __('In progress') : __('Define one in Goals') }}</flux:text>
-        </flux:card>
-
-        <flux:card>
-            <flux:subheading>{{ __("Today's kcal") }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ number_format($energy->foodKcal) }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->foodKcal > 0 ? __('Eaten today') : __('Log a meal to fill this in') }}</flux:text>
-        </flux:card>
-
-        <flux:card>
-            <flux:subheading>{{ __('Exercise') }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ number_format($energy->exerciseKcal) }} {{ __('kcal') }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->exerciseKcal > 0 ? __('Burned in workouts') : __('Log a workout to fill this in') }}</flux:text>
-        </flux:card>
-
-        <flux:card>
-            <flux:subheading>{{ __('Movement') }}</flux:subheading>
-            <flux:heading size="lg" class="mt-1">{{ number_format($energy->movementKcal) }} {{ __('kcal') }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->movementKcal > 0 ? __('Active energy outside workouts') : __('Sync your watch to fill this in') }}</flux:text>
-        </flux:card>
-
-        <flux:card>
-            <flux:subheading>{{ __('Energy balance') }}</flux:subheading>
-            @if ($energy->balanceAvailable())
-                <flux:heading size="lg" class="mt-1 {{ $energy->isDeficit() ? 'text-emerald-600' : 'text-amber-600' }}">
-                    {{ ($energy->balanceKcal > 0 ? '+' : '') . number_format($energy->balanceKcal) }} {{ __('kcal') }}
-                </flux:heading>
-                <flux:text class="mt-1 text-sm text-zinc-500">{{ $energy->isDeficit() ? __('Calorie deficit today') : __('Calorie surplus today') }}</flux:text>
+        <flux:card data-testid="weight-changes" class="rv-changes">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="rv-card-title">{{ __('Weight changes') }}</h2>
+                <a href="{{ route('measurements.index') }}" wire:navigate class="rv-badge" aria-label="{{ __('Measurements') }}"><flux:icon.arrow-right class="size-4" /></a>
+            </div>
+            @if (count($weightSeries) < 2)
+                <div class="mt-4 flex flex-1 flex-col justify-center gap-5">
+                    <div class="rounded-xl bg-(--rv-soft) p-4">
+                        <p class="text-sm font-medium">{{ $latestReading ? __('No data') : __('Weight for reference') }}</p>
+                        <p class="mt-1 text-sm text-(--rv-muted)">{{ __('Weigh in on two different days to compare your readings here.') }}</p>
+                    </div>
+                    <div class="divide-y divide-(--rv-hairline)">
+                        @foreach ([
+                            [route('meals.index', ['add' => 1]), 'cake', __('Log a meal')],
+                            [route('workouts.index', ['add' => 1]), 'bolt', __('Log a workout')],
+                            [route('coach'), 'sparkles', __('Health Coach')],
+                        ] as [$url, $icon, $label])
+                            <a href="{{ $url }}" wire:navigate class="group flex items-center gap-3 py-3 text-sm font-medium hover:underline">
+                                <span class="grid size-9 place-items-center rounded-full bg-(--rv-soft) text-(--rv-blue)"><flux:icon :name="$icon" class="size-4.5" /></span>
+                                {{ $label }}
+                                <flux:icon.chevron-right class="ms-auto size-4 text-(--rv-muted)" />
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
             @else
-                <flux:heading size="lg" class="mt-1">—</flux:heading>
-                <flux:text class="mt-1 text-sm text-zinc-500">{{ __('Add a scale reading to compute this') }}</flux:text>
+                <div class="rv-change-table">
+                    @foreach ([3, 7, 14, 30, 60, 90, 0] as $days)
+                        @php
+                            $reference = $weightReferences[$days] ?? null;
+                            $delta = $reference && $latestReading && $reference['t'] < $latestReading->measured_at->toDateString()
+                                ? round($latestReading->weightInKg() - $reference['kg'], 2) : null;
+                        @endphp
+                        <div class="rv-change-row">
+                            <span>{{ $days ? __(':n days', ['n' => $days]) : __('All time') }}</span>
+                            @if ($delta !== null)
+                                @php($end = $delta <=> 0)
+                                <svg viewBox="0 0 36 22" class="w-8 text-(--rv-blue)" aria-hidden="true">
+                                    <path d="M1 {{ 10 + $end * 6 }} L35 {{ 10 - $end * 6 }} V22 H1Z" fill="currentColor" opacity=".15"/>
+                                    <path d="M1 {{ 10 + $end * 6 }} L35 {{ 10 - $end * 6 }}" fill="none" stroke="currentColor" stroke-width="2"/>
+                                </svg>
+                                <strong>{{ ($delta > 0 ? '+' : '') . $weight($delta) }} kg</strong>
+                                <span class="flex items-center gap-1">
+                                    <flux:icon :name="$delta == 0 ? 'arrow-right' : ($delta > 0 ? 'arrow-up' : 'arrow-down')" class="size-4 shrink-0 text-(--rv-blue)" />
+                                    {{ $delta == 0 ? __('No change') : ($delta > 0 ? __('Gain') : __('Loss')) }}
+                                </span>
+                            @else
+                                <span></span><strong>—</strong><span>{{ __('No data') }}</span>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
             @endif
         </flux:card>
     </div>
+
+    @if ($profileIncomplete)
+        <a class="rv-complete" href="{{ route('profile.edit') }}" wire:navigate>
+            <flux:icon.user-circle class="size-7 shrink-0 text-(--rv-blue)" />
+            <div>
+                <strong>{{ __('Complete your profile to unlock body metrics') }}</strong>
+                <p>{{ __('Body fat, muscle, water, and BMI need your height, date of birth, and sex. Without them the scale can only record weight.') }}</p>
+            </div>
+            <flux:icon.chevron-right class="ms-auto size-5 shrink-0" />
+        </a>
+    @endif
+
+    <div class="grid gap-4 lg:grid-cols-2">
+        <flux:card>
+            <h2 class="rv-card-title">{{ __('Daily activity') }}</h2>
+            <div class="rv-stats">
+                <x-daily-stat icon="cake" :label="__('Today\'s kcal')" :value="$quantity($energy->foodKcal).' '.__('kcal')" :href="route('meals.index')" />
+                <x-daily-stat icon="bolt" :label="__('Exercise')" :value="$quantity($energy->exerciseKcal).' '.__('kcal')" :href="route('workouts.index')" />
+                <x-daily-stat icon="fire" :label="__('Movement')" :value="$quantity($energy->movementKcal).' '.__('kcal')" :hint="$energy->movementKcal ? __('Active energy outside workouts') : __('Sync your watch to fill this in')" />
+                <x-daily-stat icon="chart-bar" :label="__('Energy balance')" :value="$energy->balanceAvailable() ? ($energy->balanceKcal > 0 ? '+' : '').$quantity($energy->balanceKcal).' '.__('kcal') : '—'"
+                    :hint="$energy->balanceAvailable() ? ($energy->isDeficit() ? __('Calorie deficit today') : __('Calorie surplus today')) : __('Add a scale reading to compute this')" />
+            </div>
+        </flux:card>
+        <flux:card>
+            <h2 class="rv-card-title">{{ __('Body metrics') }}</h2>
+            <div class="rv-stats">
+                <x-daily-stat icon="heart" :label="__('Body score')" :value="$bodyScore !== null ? $bodyScore.' / 100' : '—'" :href="route('measurements.index')" />
+                <x-daily-stat icon="scale" :label="__('Body fat')" :value="$bodyFat !== null ? $bodyFat.' %' : '—'" :href="route('measurements.index')" />
+                <x-daily-stat icon="flag" :label="__('Active goals')" :value="$activeGoals" :hint="$activeGoals > 0 ? __('In progress') : __('Define one in Goals')" :href="route('goals.index')" />
+            </div>
+        </flux:card>
+    </div>
+
+    @if ($latestReading)
+        <flux:card>
+            <h2 class="rv-card-title">{{ __('Weight for reference') }}</h2>
+            <div class="mt-4 grid grid-cols-3 gap-3">
+                @foreach ([7, 30, 60] as $days)
+                    @php($ref = $weightReferences[$days] ?? null)
+                    <div>
+                        <flux:text>{{ __(':n days ago', ['n' => $days]) }}</flux:text>
+                        <flux:heading size="lg">{{ $ref ? $weight($ref['kg']).' kg' : '—' }}</flux:heading>
+                        @if ($ref)
+                            <flux:text class="text-xs">{{ \Illuminate\Support\Carbon::parse($ref['t'])->isoFormat('ll') }}</flux:text>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </flux:card>
+    @endif
+
+    @if ($latestRestingHr || $latestBloodPressure)
+        <flux:card>
+            <flux:heading size="sm">{{ __('Heart & blood pressure') }}</flux:heading>
+            <flux:text class="mt-1 text-xs text-zinc-500">{{ __('Synced from Apple Health (heart rate from your watch, blood pressure from a paired cuff).') }}</flux:text>
+            <div class="mt-3 grid grid-cols-2 gap-4">
+                <div>
+                    <flux:subheading>{{ __('Resting heart rate') }}</flux:subheading>
+                    <flux:heading size="lg" class="mt-1">{{ $latestRestingHr ? $latestRestingHr->primary_value . ' ' . __('bpm') : '—' }}</flux:heading>
+                    @if ($latestRestingHr)
+                        <flux:text class="text-xs text-zinc-400">{{ $latestRestingHr->measured_at->diffForHumans() }}</flux:text>
+                    @endif
+                </div>
+                <div>
+                    <flux:subheading>{{ __('Blood pressure') }}</flux:subheading>
+                    <flux:heading size="lg" class="mt-1">{{ $latestBloodPressure ? $latestBloodPressure->primary_value . '/' . $latestBloodPressure->secondary_value . ' ' . __('mmHg') : '—' }}</flux:heading>
+                    @if ($latestBloodPressure)
+                        <flux:text class="text-xs text-zinc-400">{{ $latestBloodPressure->measured_at->diffForHumans() }}</flux:text>
+                    @endif
+                </div>
+            </div>
+        </flux:card>
+    @endif
 
     <flux:card>
         <flux:heading size="sm">{{ __('Calorie deficit') }}</flux:heading>
         @if ($energy->balanceAvailable())
             <flux:text class="mt-1 text-sm text-zinc-500">
-                {{ __('Eaten') }} {{ number_format($energy->foodKcal) }} {{ __('kcal') }}
-                &middot; {{ __('Burned') }} {{ number_format($energy->bmrKcal + $energy->activeKcal()) }} {{ __('kcal') }}
-                ({{ __('BMR') }} {{ number_format($energy->bmrKcal) }} + {{ __('exercise') }} {{ number_format($energy->exerciseKcal) }} + {{ __('movement') }} {{ number_format($energy->movementKcal) }})
+                {{ __('Eaten') }} {{ $quantity($energy->foodKcal) }} {{ __('kcal') }}
+                &middot; {{ __('Burned') }} {{ $quantity($energy->bmrKcal + $energy->activeKcal()) }} {{ __('kcal') }}
+                ({{ __('BMR') }} {{ $quantity($energy->bmrKcal) }} + {{ __('exercise') }} {{ $quantity($energy->exerciseKcal) }} + {{ __('movement') }} {{ $quantity($energy->movementKcal) }})
             </flux:text>
 
             <div class="mt-4 flex items-center gap-3">
@@ -268,13 +370,13 @@ new class extends Component
         @if ($projection->trendAvailable)
             <flux:text class="mt-1 text-sm text-zinc-500">
                 @if ($projection->avgDailyBalanceKcal < 0)
-                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily deficit — about :rate kg per week.', ['days' => $projection->eligibleDays, 'kcal' => number_format(abs($projection->avgDailyBalanceKcal)), 'rate' => number_format(abs($projection->weeklyKgRate), 1)]) }}
+                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily deficit — about :rate kg per week.', ['days' => $projection->eligibleDays, 'kcal' => $quantity(abs($projection->avgDailyBalanceKcal)), 'rate' => $quantity(abs($projection->weeklyKgRate), 1)]) }}
                 @else
-                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily surplus — about :rate kg per week of gain.', ['days' => $projection->eligibleDays, 'kcal' => number_format(abs($projection->avgDailyBalanceKcal)), 'rate' => number_format(abs($projection->weeklyKgRate), 1)]) }}
+                    {{ __('Across :days fully logged days you averaged a :kcal kcal daily surplus — about :rate kg per week of gain.', ['days' => $projection->eligibleDays, 'kcal' => $quantity(abs($projection->avgDailyBalanceKcal)), 'rate' => $quantity(abs($projection->weeklyKgRate), 1)]) }}
                 @endif
 
                 @if ($projection->etaDate !== null)
-                    {{ __('Keep this rate and you would reach :target kg around :date.', ['target' => number_format($projection->goalTargetKg, 1), 'date' => \Illuminate\Support\Carbon::parse($projection->etaDate)->translatedFormat('M j, Y')]) }}
+                    {{ __('Keep this rate and you would reach :target kg around :date.', ['target' => $quantity($projection->goalTargetKg, 1), 'date' => \Illuminate\Support\Carbon::parse($projection->etaDate)->isoFormat('ll')]) }}
                 @endif
             </flux:text>
         @else
@@ -286,16 +388,18 @@ new class extends Component
         @if ($projection->todayAvailable && $projection->remainingKcalToday !== null)
             <flux:text class="mt-2 text-sm">
                 @if ($projection->remainingKcalToday >= 0)
-                    {{ __('Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.', ['left' => number_format($projection->remainingKcalToday), 'deficit' => number_format($projection->todayRequiredDeficitKcal)]) }}
+                    {{ __('Today you can still eat about :left kcal and stay on your :deficit kcal target deficit.', ['left' => $quantity($projection->remainingKcalToday), 'deficit' => $quantity($projection->todayRequiredDeficitKcal)]) }}
                 @else
-                    {{ __('Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.', ['over' => number_format(abs($projection->remainingKcalToday)), 'deficit' => number_format($projection->todayRequiredDeficitKcal), 'hours' => $projection->exerciseHoursToOffset]) }}
+                    {{ __('Today you are about :over kcal past your :deficit kcal target deficit — roughly :hours h of exercise would offset it.', ['over' => $quantity(abs($projection->remainingKcalToday)), 'deficit' => $quantity($projection->todayRequiredDeficitKcal), 'hours' => $projection->exerciseHoursToOffset]) }}
                 @endif
             </flux:text>
         @endif
 
-        <div class="mt-4 h-56">
-            <canvas id="deficit-history" wire:ignore></canvas>
-        </div>
+        @if (collect($deficitSeries)->contains(fn ($point) => $point['kcal'] !== null))
+            <div class="mt-4 h-56">
+                <canvas id="deficit-history" wire:ignore role="img" aria-label="{{ __('Deficit history') }}"></canvas>
+            </div>
+        @endif
 
         <flux:text class="mt-2 text-xs text-zinc-400">
             {{ __('Projections are estimates based on ~7,700 kcal per kg of body weight — not medical advice.') }}
@@ -315,9 +419,9 @@ new class extends Component
                     datasets: [{
                         data: deficitSeries.map(point => point.kcal),
                         backgroundColor: deficitSeries.map(point =>
-                            point.kcal !== null && point.kcal < 0 ? 'rgba(16, 185, 129, 0.7)' : 'rgba(245, 158, 11, 0.7)'
+                            point.kcal !== null && point.kcal < 0 ? 'rgba(99, 140, 219, 0.85)' : 'rgba(245, 158, 11, 0.7)'
                         ),
-                        borderRadius: 2,
+                        borderRadius: 5,
                     }],
                 },
                 options: {
@@ -327,12 +431,12 @@ new class extends Component
                         legend: { display: false },
                         tooltip: {
                             callbacks: {
-                                label: (item) => item.raw === null ? '' : Number(item.raw).toLocaleString() + ' kcal',
+                                label: (item) => item.raw === null ? '' : Number(item.raw).toLocaleString(document.documentElement.lang) + ' kcal',
                             },
                         },
                     },
                     scales: {
-                        y: { ticks: { callback: (value) => Number(value).toLocaleString() } },
+                        y: { ticks: { callback: (value) => Number(value).toLocaleString(document.documentElement.lang) } },
                         x: { ticks: { maxTicksLimit: 10 } },
                     },
                 },
@@ -341,93 +445,4 @@ new class extends Component
     </script>
     @endscript
 
-    <flux:card>
-        <flux:heading size="sm">{{ __('Weight for reference') }}</flux:heading>
-        <div class="mt-3 grid grid-cols-3 gap-4">
-            @foreach ($weightReferences as $ref)
-                <div>
-                    <flux:subheading>{{ __(':n days ago', ['n' => $ref['days']]) }}</flux:subheading>
-                    <flux:heading size="lg" class="mt-1">{{ $ref['kg'] !== null ? $ref['kg'] . ' kg' : '—' }}</flux:heading>
-                    @if ($ref['on'])
-                        <flux:text class="text-xs text-zinc-400">{{ $ref['on'] }}</flux:text>
-                    @endif
-                </div>
-            @endforeach
-        </div>
-    </flux:card>
-
-    @if ($latestRestingHr || $latestBloodPressure)
-        <flux:card>
-            <flux:heading size="sm">{{ __('Heart & blood pressure') }}</flux:heading>
-            <flux:text class="mt-1 text-xs text-zinc-500">{{ __('Synced from Apple Health (heart rate from your watch, blood pressure from a paired cuff).') }}</flux:text>
-            <div class="mt-3 grid grid-cols-2 gap-4">
-                <div>
-                    <flux:subheading>{{ __('Resting heart rate') }}</flux:subheading>
-                    <flux:heading size="lg" class="mt-1">{{ $latestRestingHr ? $latestRestingHr->primary_value . ' ' . __('bpm') : '—' }}</flux:heading>
-                    @if ($latestRestingHr)
-                        <flux:text class="text-xs text-zinc-400">{{ $latestRestingHr->measured_at->diffForHumans() }}</flux:text>
-                    @endif
-                </div>
-                <div>
-                    <flux:subheading>{{ __('Blood pressure') }}</flux:subheading>
-                    <flux:heading size="lg" class="mt-1">{{ $latestBloodPressure ? $latestBloodPressure->primary_value . '/' . $latestBloodPressure->secondary_value . ' ' . __('mmHg') : '—' }}</flux:heading>
-                    @if ($latestBloodPressure)
-                        <flux:text class="text-xs text-zinc-400">{{ $latestBloodPressure->measured_at->diffForHumans() }}</flux:text>
-                    @endif
-                </div>
-            </div>
-        </flux:card>
-    @endif
-
-    @if (count($weightSeries) >= 2)
-        <flux:card>
-            <flux:heading>{{ __('Weight trend') }}</flux:heading>
-            <div class="mt-4 h-64">
-                <canvas id="weight-trend" wire:ignore></canvas>
-            </div>
-        </flux:card>
-
-        @script
-        <script>
-            const canvas = document.getElementById('weight-trend');
-            const series = @js($weightSeries);
-
-            if (canvas && window.Chart && series.length) {
-                new window.Chart(canvas, {
-                    type: 'line',
-                    data: {
-                        labels: series.map(point => point.t),
-                        datasets: [{
-                            data: series.map(point => point.kg),
-                            borderColor: '#f43f5e',
-                            backgroundColor: 'rgba(244, 63, 94, 0.12)',
-                            fill: true,
-                            tension: 0.35,
-                            pointRadius: 3,
-                            borderWidth: 2,
-                        }],
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { legend: { display: false } },
-                        scales: {
-                            y: { ticks: { callback: (value) => Number(value).toFixed(2) + ' kg' } },
-                        },
-                    },
-                });
-            }
-        </script>
-        @endscript
-    @endif
-
-    <flux:card>
-        <flux:heading>{{ __('Get started') }}</flux:heading>
-        <flux:text class="mt-1">{{ __('A few quick steps to make Ritmovida useful.') }}</flux:text>
-        <ul class="mt-4 space-y-2 text-sm">
-            <li class="flex items-start gap-2"><flux:icon.scale class="size-4 text-rose-500" />{{ __('Pair your Xiaomi Mi Body Composition Scale 2 in') }} <flux:link :href="route('measurements.index')" wire:navigate>{{ __('Measurements') }}</flux:link>.</li>
-            <li class="flex items-start gap-2"><flux:icon.flag class="size-4 text-rose-500" />{{ __('Define a goal in') }} <flux:link :href="route('goals.index')" wire:navigate>{{ __('Goals') }}</flux:link>.</li>
-            <li class="flex items-start gap-2"><flux:icon.sparkles class="size-4 text-rose-500" />{{ __('Chat with the') }} <flux:link :href="route('coach')" wire:navigate>{{ __('Health Coach') }}</flux:link> {{ __('for personalized recommendations.') }}</li>
-        </ul>
-    </flux:card>
 </div>

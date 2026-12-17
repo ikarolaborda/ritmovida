@@ -21,10 +21,10 @@
     ];
 
     $textClasses = [
-        'emerald' => 'text-emerald-600 dark:text-emerald-400',
-        'amber' => 'text-amber-600 dark:text-amber-400',
-        'rose' => 'text-rose-600 dark:text-rose-400',
-        'sky' => 'text-sky-600 dark:text-sky-400',
+        'emerald' => 'bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300',
+        'amber' => 'bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300',
+        'rose' => 'bg-rose-50 text-rose-800 dark:bg-rose-400/10 dark:text-rose-300',
+        'sky' => 'bg-sky-50 text-sky-800 dark:bg-sky-400/10 dark:text-sky-300',
     ];
 
     $markerPct = $value === null
@@ -39,23 +39,23 @@
     }
 @endphp
 
-<flux:card class="space-y-3">
-    <div class="flex items-baseline justify-between gap-2">
-        <flux:subheading>{{ $label }}</flux:subheading>
+<flux:card class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <flux:heading size="lg" level="2">{{ $label }}</flux:heading>
         @if ($value !== null && $statusLabel)
-            <span class="text-xs font-medium {{ $textClasses[$statusColor] ?? '' }}">{{ $statusLabel }}</span>
+            <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ $textClasses[$statusColor] ?? '' }}">{{ $statusLabel }}</span>
         @endif
     </div>
 
     <div class="flex items-baseline gap-1">
-        <span class="text-2xl font-semibold tabular-nums">{{ $value !== null ? $value : '—' }}</span>
+        <span class="text-3xl font-semibold tracking-tight tabular-nums">{{ $value !== null ? $value : '—' }}</span>
         @if ($value !== null && $unit)
-            <span class="text-sm text-zinc-500">{{ $unit }}</span>
+            <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ $unit }}</span>
         @endif
     </div>
 
-    <div class="relative pt-1">
-        <div class="flex h-2 overflow-hidden rounded-full">
+    <div class="relative mt-auto pt-1" aria-hidden="true">
+        <div class="flex h-1.5 overflow-hidden rounded-full opacity-70">
             @foreach ($bands as $band)
                 @php
                     $from = $band[1] === null ? (float) $gaugeMin : max((float) $gaugeMin, (float) $band[1]);
@@ -67,7 +67,7 @@
         </div>
 
         @if ($markerPct !== null)
-            <div class="absolute -top-0.5 size-3 -translate-x-1/2 rounded-full border-2 border-white bg-zinc-900 shadow dark:border-zinc-900 dark:bg-white"
+            <div class="absolute top-0 size-3.5 -translate-x-1/2 rounded-full border-2 border-white bg-zinc-900 shadow dark:border-zinc-900 dark:bg-white"
                  style="left: {{ $markerPct }}%"></div>
         @endif
     </div>

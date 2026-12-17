@@ -2,7 +2,8 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<meta name="theme-color" content="#f43f5e">
+<meta name="theme-color" content="#f8f9fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
 
 <meta property="og:title" content="Ritmovida">
 <meta property="og:description" content="{{ __('Personal health & body-composition tracker for the Mi Scale 2.') }}">

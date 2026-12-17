@@ -37,8 +37,8 @@ final class DashboardTest extends TestCase
 
         Volt::test('pages.dashboard')
             ->assertSuccessful()
-            ->assertSee('69.9 kg')
-            ->assertDontSee('70.5 kg')
+            ->assertSee('69,9 kg')
+            ->assertDontSee('70,5 kg')
             ->assertSee('Em andamento');
     }
 

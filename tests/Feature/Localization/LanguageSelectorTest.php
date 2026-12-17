@@ -25,6 +25,36 @@ final class LanguageSelectorTest extends TestCase
     }
 
     #[Test]
+    public function guests_can_choose_a_supported_language_and_keep_it_on_registration(): void
+    {
+        $this->get(route('login', ['lang' => 'nl_BE']))
+            ->assertOk()->assertSee('lang="nl-BE"', false)->assertSessionHas('guest_locale', 'nl_BE');
+
+        $this->get(route('register', ['lang' => 'unknown']))
+            ->assertOk()->assertSee('lang="nl-BE"', false)->assertSessionHas('guest_locale', 'nl_BE');
+
+        Volt::test('auth.register')
+            ->set('name', 'Example')
+            ->set('email', 'example@example.test')
+            ->set('password', 'test-password')
+            ->set('password_confirmation', 'test-password')
+            ->call('register')
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertSame('nl_BE', auth()->user()->locale);
+        $this->assertNotNull(auth()->user()->password_set_at);
+    }
+
+    #[Test]
+    public function saved_language_takes_priority_over_guest_selection(): void
+    {
+        $this->withSession(['guest_locale' => 'nl_BE'])
+            ->actingAs(User::factory()->create(['locale' => 'pt_BR']))
+            ->get(route('dashboard', ['lang' => 'en']))
+            ->assertOk()->assertSee('lang="pt-BR"', false);
+    }
+
+    #[Test]
     public function the_web_app_renders_in_the_users_chosen_locale(): void
     {
         $english = User::factory()->create(['locale' => 'en']);

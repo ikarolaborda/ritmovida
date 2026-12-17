@@ -9,19 +9,21 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Applies the authenticated user's chosen locale for the request. Only ever sets a locale that is in
- * the configured allowlist, so a guest, the API (which localizes via Accept-Language), or a stale
- * unsupported value all fall through to the global APP_LOCALE — the per-user choice can never break
- * localization or honor arbitrary input.
- */
 final class SetLocale
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $locale = $request->user()?->locale;
+        $locales = config('heartbeat.locales');
+        $language = $request->query('lang');
 
-        if (is_string($locale) && array_key_exists($locale, (array) config('heartbeat.locales'))) {
+        if ($request->isMethod('GET') && $request->routeIs('login', 'register')
+            && ! $request->user() && is_string($language) && isset($locales[$language])) {
+            $request->session()->put('guest_locale', $language);
+        }
+
+        $locale = $request->user()?->locale ?? $request->session()->get('guest_locale');
+
+        if (is_string($locale) && isset($locales[$locale])) {
             App::setLocale($locale);
         }
 

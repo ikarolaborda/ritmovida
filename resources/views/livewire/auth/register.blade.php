@@ -28,11 +28,15 @@ class extends Component
     {
         $data = $this->validate();
 
-        $user = User::create([
+        $user = new User([
             'name' => $data['name'],
+            'locale' => session('guest_locale'),
             'email' => $data['email'],
             'password' => Hash::make($data['password']),
         ]);
+
+        $user->password_set_at = now();
+        $user->save();
 
         event(new Registered($user));
 
@@ -43,7 +47,7 @@ class extends Component
 }; ?>
 
 <div>
-    <flux:heading size="lg">{{ __('Create your account') }}</flux:heading>
+    <flux:heading size="xl" level="1">{{ __('Create your account') }}</flux:heading>
     <flux:text class="mt-1">{{ __('Start tracking your health in seconds.') }}</flux:text>
 
     <form wire:submit="register" class="mt-6 space-y-5">

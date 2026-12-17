@@ -151,37 +151,38 @@ new class extends Component
     }
 }; ?>
 
-<div class="space-y-6">
-    <header class="flex items-center justify-between gap-3">
-        <div>
-            <flux:button :href="route('measurements.index')" wire:navigate variant="ghost" size="sm" icon="arrow-left">
-                {{ __('Measurements') }}
-            </flux:button>
-            <flux:heading size="xl" class="mt-2">{{ $reading->measured_at->format('M j, Y H:i') }}</flux:heading>
-        </div>
+<div class="space-y-5">
+    <header>
+        <flux:button :href="route('measurements.index')" wire:navigate variant="ghost" size="sm" icon="arrow-left" class="-ms-3">
+            {{ __('Measurements') }}
+        </flux:button>
+        <flux:heading size="xl" level="1" class="mt-2">{{ $reading->measured_at->isoFormat('ll, HH:mm') }}</flux:heading>
     </header>
 
-    @if ($composition?->body_score !== null)
-        <flux:card class="flex flex-wrap items-center justify-between gap-6">
+    <flux:card class="flex flex-wrap items-center justify-between gap-5">
+        <div>
+            <flux:heading size="lg" level="2" class="rv-card-title">{{ __('Weight') }}</flux:heading>
+            <div class="mt-2 text-4xl font-semibold tracking-tight tabular-nums">{{ $reading->weightInKg() }} kg</div>
+        </div>
+        @if ($this->bodyTypeLabel($bodyType))
+            <span class="rounded-full bg-zinc-100 px-3 py-1 text-sm dark:bg-zinc-800">{{ $this->bodyTypeLabel($bodyType) }}</span>
+        @endif
+        @if ($composition?->body_score !== null)
             <div>
-                <flux:subheading>{{ __('Body score') }}</flux:subheading>
+                <flux:heading size="lg" level="2">{{ __('Body score') }}</flux:heading>
                 <div class="mt-1 flex items-baseline gap-2">
-                    <span class="text-5xl font-bold tabular-nums">{{ $composition->body_score }}</span>
-                    <span class="text-sm text-zinc-500">/ 100</span>
+                    <span class="text-3xl font-semibold tracking-tight tabular-nums">{{ $composition->body_score }}</span>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">/ 100</span>
+                </div>
+                <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden="true">
+                    <div class="h-full rounded-full bg-[#638cdb]" style="width: {{ $composition->body_score }}%"></div>
                 </div>
             </div>
-            <div class="text-right">
-                <flux:subheading>{{ __('Weight') }}</flux:subheading>
-                <div class="mt-1 text-3xl font-semibold tabular-nums">{{ $reading->weightInKg() }} kg</div>
-                @if ($this->bodyTypeLabel($bodyType))
-                    <flux:badge class="mt-1" color="rose">{{ $this->bodyTypeLabel($bodyType) }}</flux:badge>
-                @endif
-            </div>
-        </flux:card>
-    @endif
+        @endif
+    </flux:card>
 
     @if ($composition === null || $composition->bmi === null)
-        <flux:callout variant="warning" icon="user">
+        <flux:callout variant="secondary" icon="user">
             <flux:callout.heading>{{ __('Complete your profile to unlock body metrics') }}</flux:callout.heading>
             <flux:callout.text>
                 {{ __('Body fat, muscle, water, and BMI need your height, date of birth, and sex. Without them the scale can only record weight.') }}
@@ -191,7 +192,7 @@ new class extends Component
             </x-slot>
         </flux:callout>
     @else
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             @foreach ($gauges as $gauge)
                 <x-metric-gauge
                     :label="$gauge['label']"
@@ -203,16 +204,18 @@ new class extends Component
                     :status-label="$gauge['statusLabel']"
                 />
             @endforeach
+        </div>
 
-            @if ($targetRange !== null)
-                <x-metric-stat
-                    :label="__('Target weight range')"
-                    :value="number_format($targetRange['min_kg'], 1).'–'.number_format($targetRange['max_kg'], 1)"
-                    unit="kg"
-                    :hint="__('Keeps your current lean mass at a :min–:max% body-fat band. Estimated from scale readings — best used for trends.', ['min' => $targetRange['bf_min'], 'max' => $targetRange['bf_max']])"
-                />
-            @endif
+        @if ($targetRange !== null)
+            <x-metric-stat
+                :label="__('Target weight range')"
+                :value="number_format($targetRange['min_kg'], 1).'–'.number_format($targetRange['max_kg'], 1)"
+                unit="kg"
+                :hint="__('Keeps your current lean mass at a :min–:max% body-fat band. Estimated from scale readings — best used for trends.', ['min' => $targetRange['bf_min'], 'max' => $targetRange['bf_max']])"
+            />
+        @endif
 
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             @foreach ($stats as $stat)
                 <x-metric-stat :label="$stat['label']" :value="$stat['value']" :unit="$stat['unit']" :hint="$stat['hint'] ?? null" />
             @endforeach

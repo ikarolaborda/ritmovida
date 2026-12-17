@@ -59,6 +59,7 @@ new class extends Component
     {
         $medication = Medication::query()->where('user_id', auth()->id())->findOrFail($id);
 
+        $this->resetValidation();
         $this->editingId = $medication->id;
         $this->name = $medication->name;
         $this->category = $medication->category->value;
@@ -84,6 +85,7 @@ new class extends Component
 
     public function resetForm(): void
     {
+        $this->resetValidation();
         $this->reset(['editingId', 'name', 'dci', 'dose', 'form', 'posology', 'started_on', 'notes']);
         $this->category = 'medication';
         $this->active = true;
@@ -111,80 +113,117 @@ new class extends Component
     }
 }; ?>
 
-<div class="space-y-6">
-    <header>
-        <flux:heading size="xl">{{ __('Medications') }}</flux:heading>
-        <flux:text>{{ __('Track medications, hormonal therapy, and supplements the coach should account for.') }}</flux:text>
+<div class="space-y-6" x-data="{ filter: 'all' }">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <flux:heading level="1" size="xl">{{ __('Medications') }}</flux:heading>
+            <flux:text>{{ __('Track medications, hormonal therapy, and supplements the coach should account for.') }}</flux:text>
+        </div>
+        <flux:button :href="route('prescriptions.index')" icon="document-arrow-up" wire:navigate>
+            {{ __('Prescriptions') }}
+        </flux:button>
     </header>
 
-    <flux:card>
-        <flux:heading size="sm">{{ $editingId ? __('Edit medication') : __('Add medication') }}</flux:heading>
-
-        <form wire:submit="save" class="mt-4 space-y-5">
-            <div class="grid gap-5 sm:grid-cols-2">
-                <flux:input wire:model="name" :label="__('Name')" required />
-                <flux:select wire:model="category" :label="__('Category')">
-                    @foreach ($categories as $category)
-                        <flux:select.option value="{{ $category->value }}">{{ $category->label() }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-                <flux:input wire:model="dci" :label="__('Active substance (DCI)')" />
-                <flux:input wire:model="dose" :label="__('Dose')" :placeholder="__('e.g. 500 mg')" />
-                <flux:input wire:model="form" :label="__('Form')" :placeholder="__('e.g. tablet, injection')" />
-                <flux:input wire:model="posology" :label="__('Posology')" :placeholder="__('e.g. 1x/day')" />
-                <flux:input wire:model="started_on" :label="__('Start date')" type="date" />
-                <flux:field variant="inline">
-                    <flux:checkbox wire:model="active" />
-                    <flux:label>{{ __('Active') }}</flux:label>
-                </flux:field>
-            </div>
-
-            <flux:textarea wire:model="notes" :label="__('Notes')" rows="2" />
-
-            <div class="flex gap-3">
-                <flux:button variant="primary" type="submit">{{ __('Save') }}</flux:button>
-                @if ($editingId)
-                    <flux:button variant="ghost" wire:click="resetForm" type="button">{{ __('Cancel') }}</flux:button>
-                @endif
-            </div>
-        </form>
-    </flux:card>
-
-    @if ($medications->isEmpty())
-        <flux:card>
-            <flux:text class="text-sm text-zinc-500">{{ __('No medications yet. Add one so the coach can account for it.') }}</flux:text>
-        </flux:card>
-    @else
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Name') }}</flux:table.column>
-                <flux:table.column>{{ __('Category') }}</flux:table.column>
-                <flux:table.column>{{ __('Dose') }}</flux:table.column>
-                <flux:table.column>{{ __('Posology') }}</flux:table.column>
-                <flux:table.column>{{ __('Active') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
-            <flux:table.rows>
-                @foreach ($medications as $medication)
-                    <flux:table.row :key="$medication->id">
-                        <flux:table.cell variant="strong">
-                            <span class="block max-w-[14rem] truncate sm:max-w-xs" title="{{ $medication->name }}">{{ $medication->name }}</span>
-                        </flux:table.cell>
-                        <flux:table.cell>{{ $medication->category->label() }}</flux:table.cell>
-                        <flux:table.cell>{{ $medication->dose ?? '—' }}</flux:table.cell>
-                        <flux:table.cell>{{ $medication->posology ?? '—' }}</flux:table.cell>
-                        <flux:table.cell>
-                            <flux:badge :color="$medication->active ? 'emerald' : 'zinc'" size="sm">
-                                {{ $medication->active ? __('Active') : __('Inactive') }}
-                            </flux:badge>
-                        </flux:table.cell>
-                        <flux:table.cell class="text-right">
-                            <flux:button wire:click="edit({{ $medication->id }})" variant="ghost" size="sm" icon="pencil-square">{{ __('Edit') }}</flux:button>
-                            <flux:button wire:click="delete({{ $medication->id }})" wire:confirm="{{ __('Remove this medication?') }}" variant="ghost" size="sm" icon="trash">{{ __('Delete') }}</flux:button>
-                        </flux:table.cell>
-                    </flux:table.row>
-                @endforeach
-            </flux:table.rows>
-        </flux:table>
+    @if (session('status') && request()->isMethod('POST'))
+        <flux:callout variant="success" role="status">{{ session('status') }}</flux:callout>
     @endif
+
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <flux:card class="min-w-0">
+            <form wire:submit="save" x-ref="medicationForm" class="scroll-mt-24 space-y-5">
+                <flux:heading size="lg" level="2" class="rv-card-title">
+                    {{ $editingId ? __('Edit medication') : __('Add medication') }}
+                </flux:heading>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <flux:input wire:model="name" :label="__('Name')" required />
+                    <flux:select wire:model="category" :label="__('Category')">
+                        @foreach ($categories as $category)
+                            <flux:select.option value="{{ $category->value }}">{{ $category->label() }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:input wire:model="dci" :label="__('Active substance (DCI)')" />
+                    <flux:input wire:model="dose" :label="__('Dose')" :placeholder="__('e.g. 500 mg')" />
+                    <flux:input wire:model="form" :label="__('Form')" :placeholder="__('e.g. tablet, injection')" />
+                    <flux:input wire:model="posology" :label="__('Posology')" :placeholder="__('e.g. 1x/day')" />
+                    <flux:input wire:model="started_on" :label="__('Start date')" type="date" />
+                    <div class="flex items-center sm:pt-6">
+                        <flux:checkbox wire:model="active" :label="__('Active')" />
+                    </div>
+                </div>
+
+                <flux:textarea wire:model="notes" :label="__('Notes')" rows="2" />
+
+                <div class="flex flex-wrap gap-3">
+                    <flux:button variant="primary" type="submit" class="grow sm:grow-0">{{ __('Save') }}</flux:button>
+                    @if ($editingId)
+                        <flux:button variant="ghost" wire:click="resetForm">{{ __('Cancel') }}</flux:button>
+                    @endif
+                </div>
+            </form>
+        </flux:card>
+
+        <flux:card class="min-w-0 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <flux:heading size="lg" level="2" class="rv-card-title">{{ __('Your medications') }}</flux:heading>
+                <span class="rounded-full bg-zinc-100 px-3 py-1 text-sm font-medium tabular-nums dark:bg-zinc-800">{{ $medications->count() }}</span>
+            </div>
+            @if ($medications->isEmpty())
+                <div class="flex flex-col items-center gap-3 py-9 text-center">
+                    <div class="grid size-14 place-items-center rounded-full bg-(--rv-soft) text-(--rv-blue)">
+                        <flux:icon.beaker class="size-7" />
+                    </div>
+                    <flux:text class="max-w-64">{{ __('No medications yet. Add one so the coach can account for it.') }}</flux:text>
+                </div>
+            @else
+                <div role="group" aria-label="{{ __('Status') }}" class="rv-segments">
+                    @foreach (['all' => __('All'), 'active' => __('Active'), 'inactive' => __('Inactive')] as $value => $label)
+                        <button
+                            type="button"
+                            x-on:click="filter = '{{ $value }}'"
+                            x-bind:aria-pressed="filter === '{{ $value }}'"
+                            class="min-h-9"
+                        >{{ $label }}</button>
+                    @endforeach
+                </div>
+                <ul class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    @foreach ($medications as $medication)
+                        <li
+                            wire:key="medication-{{ $medication->id }}"
+                            x-show="filter === 'all' || filter === '{{ $medication->active ? 'active' : 'inactive' }}'"
+                            class="space-y-3 py-4 first:pt-1 last:pb-0"
+                        >
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <h3 class="truncate font-semibold" title="{{ $medication->name }}">{{ $medication->name }}</h3>
+                                    <flux:text class="text-sm">{{ $medication->category->label() }}</flux:text>
+                                </div>
+                                <flux:badge :color="$medication->active ? 'blue' : 'zinc'" size="sm">
+                                    {{ $medication->active ? __('Active') : __('Inactive') }}
+                                </flux:badge>
+                            </div>
+                            <dl class="grid grid-cols-2 gap-3 text-sm">
+                                <div>
+                                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Dose') }}</dt>
+                                    <dd class="wrap-anywhere">{{ $medication->dose ?: '—' }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Posology') }}</dt>
+                                    <dd class="wrap-anywhere">{{ $medication->posology ?: '—' }}</dd>
+                                </div>
+                            </dl>
+                            <div class="flex flex-wrap gap-2">
+                                <flux:button wire:click="edit({{ $medication->id }})" x-on:click="$refs.medicationForm.scrollIntoView({ block: 'start' })" size="sm" icon="pencil-square">{{ __('Edit') }}</flux:button>
+                                <flux:button wire:click="delete({{ $medication->id }})" wire:confirm="{{ __('Remove this medication?') }}" variant="ghost" size="sm" icon="trash">{{ __('Delete') }}</flux:button>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+                @if ($medications->pluck('active')->unique()->count() === 1)
+                    <div x-cloak x-show="filter === '{{ $medications->first()->active ? 'inactive' : 'active' }}'" class="pb-5 text-center">
+                        <flux:text>{{ __('No medications match this filter.') }}</flux:text>
+                    </div>
+                @endif
+            @endif
+        </flux:card>
+    </div>
 </div>

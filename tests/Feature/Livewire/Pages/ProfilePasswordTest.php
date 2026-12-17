@@ -16,6 +16,18 @@ final class ProfilePasswordTest extends TestCase
     use RefreshDatabase;
 
     #[Test]
+    public function it_protects_existing_email_accounts_even_without_a_password_timestamp(): void
+    {
+        $this->actingAs(User::factory()->create(['apple_user_id' => null, 'password_set_at' => null]));
+
+        Volt::test('pages.profile.edit')
+            ->set('password', 'another-password-123')
+            ->set('password_confirmation', 'another-password-123')
+            ->call('updatePassword')
+            ->assertHasErrors('current_password');
+    }
+
+    #[Test]
     public function it_lets_an_apple_user_set_a_first_password_without_a_current_one(): void
     {
         $user = User::factory()->create([

@@ -53,7 +53,8 @@ class User extends Authenticatable
     /** Whether the user has chosen their own password (vs only the Apple bootstrap random one). */
     public function hasChosenPassword(): bool
     {
-        return $this->password_set_at !== null;
+        // Some email signups predate consistent password timestamp recording.
+        return $this->apple_user_id === null || $this->password_set_at !== null;
     }
 
     /** Whether `email` is the synthetic Apple fallback rather than a real, deliverable address. */

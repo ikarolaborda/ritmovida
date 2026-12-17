@@ -117,3 +117,88 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 });
+
+// Keep Chart.js outside Alpine's reactive proxies. Dates are calendar days,
+// so use UTC at both ends to avoid shifting a reading to the previous day.
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('weightChart', (points, ranges, today) => {
+        let chart;
+        const locale = document.documentElement.lang;
+        const axis = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+        const detail = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+        const weights = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+
+        return {
+            selected: 0,
+            hasPoints: false,
+            init() {
+                this.select(0);
+            },
+            select(index) {
+                this.selected = index;
+                const start = ranges[index].start;
+                const visible = points.filter(point => !start || point.t >= start);
+                this.hasPoints = visible.length > 0;
+                chart?.destroy();
+                chart = null;
+                if (!this.hasPoints) return;
+
+                this.$nextTick(() => {
+                    if (index !== this.selected || !this.$refs.plot?.isConnected) return;
+                    const style = getComputedStyle(this.$refs.plot);
+                    const color = style.getPropertyValue('--rv-ink');
+                    const muted = style.getPropertyValue('--rv-muted');
+                    const data = visible.map(point => ({ x: Date.parse(point.t), y: point.kg }));
+                    chart?.destroy();
+                    chart = new Chart(this.$refs.plot, {
+                        type: 'line',
+                        data: { datasets: [{
+                            data,
+                            borderColor: color,
+                            backgroundColor: color,
+                            borderWidth: 2.5,
+                            tension: 0.25,
+                            cubicInterpolationMode: 'monotone',
+                            pointRadius: data.length === 1 ? 5 : data.length < 16 ? 3 : 0,
+                            pointHoverRadius: 5,
+                        }] },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: false,
+                            interaction: { mode: 'nearest', axis: 'x', intersect: false },
+                            layout: { padding: { right: 9, top: 6 } },
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: { callbacks: {
+                                    title: items => detail.format(items[0].parsed.x),
+                                    label: item => weights.format(item.parsed.y) + ' kg',
+                                } },
+                            },
+                            scales: {
+                                x: {
+                                    type: 'linear',
+                                    min: start ? Date.parse(start) : data[0].x,
+                                    max: Math.max(data.at(-1).x, Date.parse(today)),
+                                    display: data.length > 1,
+                                    grid: { display: false },
+                                    border: { display: false },
+                                    ticks: { maxRotation: 0, maxTicksLimit: 5, color: muted, callback: value => axis.format(value) },
+                                },
+                                y: {
+                                    grace: '10%',
+                                    border: { display: false },
+                                    grid: { color: style.getPropertyValue('--rv-hairline'), drawTicks: false },
+                                    ticks: { maxTicksLimit: 6, padding: 9, color: muted, callback: value => weights.format(value) },
+                                },
+                            },
+                        },
+                    });
+                });
+            },
+            destroy() {
+                chart?.destroy();
+            },
+        };
+    });
+});

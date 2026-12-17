@@ -6,6 +6,7 @@ namespace Tests\Feature\Livewire\Scale;
 
 use App\Enums\ScaleSourceEnum;
 use App\Models\Profile;
+use App\Models\ScaleReading;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Volt\Volt;
@@ -37,6 +38,31 @@ final class ConnectComponentTest extends TestCase
             'source' => ScaleSourceEnum::WebBluetooth->value,
             'device_address' => 'AA:BB:CC:DD:EE:FF',
         ]);
+    }
+
+    #[Test]
+    public function latest_reading_only_displays_the_signed_in_members_selected_measurement(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $time = now();
+        $first = ScaleReading::factory()->for($user)->create(['measured_at' => $time, 'weight_g' => 70_000]);
+        $second = ScaleReading::factory()->for($user)->create(['measured_at' => $time, 'weight_g' => 72_000]);
+        $other = ScaleReading::factory()->for(User::factory())->create(['measured_at' => $time, 'weight_g' => 85_000]);
+
+        Volt::test('scale.connect')
+            ->set('lastReadingId', $first->id)
+            ->assertSee('70 kg')
+            ->set('lastReadingId', $second->id)
+            ->assertSee('72 kg')
+            ->assertDontSee('70 kg')
+            ->set('lastReadingId', $other->id)
+            ->assertDontSee('85 kg')
+            ->assertDontSee(__('Latest reading'));
+
+        Volt::test('pages.measurements.index')
+            ->assertSeeInOrder(['72 kg', '70 kg'])
+            ->assertDontSee('85 kg');
     }
 
     #[Test]

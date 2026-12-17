@@ -96,7 +96,7 @@ final class HistoryFeed
             ->limit(self::PER_SOURCE_CAP)
             ->get()
             ->map(function (Workout $w): array {
-                $names = $w->sets->map(fn ($s) => $s->exercise?->name)->filter()->implode(', ');
+                $names = $w->sets->map(fn ($s) => $s->exercise?->name)->filter()->map(fn (string $name): string => __($name))->implode(', ');
                 $summary = ((int) $w->calories_kcal).' kcal'.($names !== '' ? ' · '.$names : '');
 
                 return $this->item($w->started_at, 'workout', 'bolt', __('Workout'), $summary);

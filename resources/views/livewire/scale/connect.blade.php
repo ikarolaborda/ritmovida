@@ -42,7 +42,7 @@ new class extends Component
             $this->dispatch('scale-reading-ingested', readingId: $reading->id);
         } catch (\Throwable $exception) {
             $this->status = 'error';
-            $this->lastError = $exception->getMessage();
+            $this->lastError = __('Could not save the reading. Please try again.');
 
             Log::warning('scale.web_bluetooth.ingest_failed', [
                 'user_id' => auth()->id(),
@@ -60,6 +60,7 @@ new class extends Component
         }
 
         return ScaleReading::query()
+            ->where('user_id', auth()->id())
             ->with('bodyComposition')
             ->find($this->lastReadingId);
     }
@@ -94,34 +95,33 @@ new class extends Component
 {{-- Blade does not run the @js() directive inside a Blade-component's
      attribute value, so we render the JSON via {{ Js::from() }} instead. --}}
 <flux:card x-data="scalePairing({{ Js::from($this->bluetoothConfig) }})" class="space-y-4">
-    <div class="flex items-start justify-between gap-3">
-        <div>
-            <flux:heading>{{ __('Pair your scale') }}</flux:heading>
-            <flux:text class="mt-1 text-sm text-zinc-500">
-                {{ __('Connect via Web Bluetooth (Chrome/Edge desktop or Android). Safari/iOS users should install the Python sidecar.') }}
-            </flux:text>
-        </div>
-        <flux:badge x-show="status === 'connected'" color="emerald">{{ __('Connected') }}</flux:badge>
-        <flux:badge x-show="status === 'scanning'" color="amber">{{ __('Scanning') }}</flux:badge>
-        <flux:badge x-show="status === 'error'" color="rose" x-text="errorMessage || '{{ __('Error') }}'"></flux:badge>
+    <div class="flex flex-wrap items-center justify-between gap-2" aria-live="polite">
+        <flux:heading size="lg" level="2" class="rv-card-title">{{ __('Pair your scale') }}</flux:heading>
+        <flux:badge x-cloak x-show="status === 'connected'" color="emerald">{{ __('Connected') }}</flux:badge>
+        <flux:badge x-cloak x-show="status === 'scanning'" color="zinc">{{ __('Scanning') }}</flux:badge>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3">
+    <flux:text x-show="supported">
+        {{ __('Connect via Web Bluetooth (Chrome/Edge desktop or Android). Safari/iOS users should install the Python sidecar.') }}
+    </flux:text>
+    <flux:text x-cloak x-show="!supported">
+        {{ __('Web Bluetooth is unavailable in this browser. Use Chrome/Edge or the Python sidecar.') }}
+    </flux:text>
+    <div x-cloak x-show="supported" class="flex flex-wrap items-center gap-3">
         <flux:button x-on:click="connect()" x-bind:disabled="status === 'scanning' || status === 'connected'" variant="primary" icon="signal">
-            <span x-text="status === 'connected' ? '{{ __('Listening…') }}' : '{{ __('Connect scale') }}'"></span>
+            <span x-show="status !== 'connected'">{{ __('Connect scale') }}</span>
+            <span x-show="status === 'connected'">{{ __('Listening…') }}</span>
         </flux:button>
-
-        <flux:button x-on:click="disconnect()" x-bind:disabled="status !== 'connected'" variant="ghost">
+        <flux:button x-show="status === 'connected'" x-on:click="disconnect()" variant="ghost">
             {{ __('Disconnect') }}
         </flux:button>
-
-        <flux:text class="text-xs text-zinc-400" x-show="!supported">
-            {{ __('Web Bluetooth is unavailable in this browser. Use Chrome/Edge or the Python sidecar.') }}
-        </flux:text>
     </div>
+    <flux:callout x-cloak x-show="status === 'error'" variant="danger">
+        {{ __('Could not connect to the scale. Check that it is nearby and try again.') }}
+    </flux:callout>
 
     @if ($this->profileNeedsCompletion)
-        <flux:callout variant="warning" icon="user">
+        <flux:callout variant="secondary" icon="user">
             <flux:callout.heading>{{ __('Complete your profile to unlock body metrics') }}</flux:callout.heading>
             <flux:callout.text>
                 {{ __('Body fat, muscle, water, and BMI need your height, date of birth, and sex. Without them the scale can only record weight.') }}
@@ -133,9 +133,9 @@ new class extends Component
     @endif
 
     @if ($this->lastReading)
-        <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
-            <flux:heading size="sm">{{ __('Latest reading') }}</flux:heading>
-            <dl class="mt-2 grid grid-cols-2 gap-y-1 text-sm">
+        <div class="rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800" aria-live="polite">
+            <flux:heading level="3">{{ __('Latest reading') }}</flux:heading>
+            <dl class="mt-3 grid grid-cols-2 gap-y-2 text-sm tabular-nums [&_dd]:text-right [&_dd]:font-medium dark:[&_dt]:text-zinc-400">
                 <dt class="text-zinc-500">{{ __('Weight') }}</dt>
                 <dd>{{ $this->lastReading->weightInKg() }} kg</dd>
                 @if ($this->lastReading->impedance_ohm)
@@ -164,7 +164,6 @@ new class extends Component
 Alpine.data('scalePairing', (config) => ({
     status: 'idle',
     supported: typeof navigator !== 'undefined' && !! navigator.bluetooth,
-    errorMessage: '',
     device: null,
     characteristic: null,
 
@@ -200,7 +199,6 @@ Alpine.data('scalePairing', (config) => ({
     async connect() {
         if (! this.supported) {
             this.status = 'error';
-            this.errorMessage = 'Web Bluetooth not supported';
             return;
         }
 
@@ -220,12 +218,10 @@ Alpine.data('scalePairing', (config) => ({
             // return to idle so the Connect button is usable again.
             if (error.name === 'NotFoundError' || error.name === 'AbortError') {
                 this.status = 'idle';
-                this.errorMessage = '';
                 return;
             }
 
             this.status = 'error';
-            this.errorMessage = error.message || String(error);
         }
     },
 
@@ -248,7 +244,6 @@ Alpine.data('scalePairing', (config) => ({
             });
 
             this.status = 'connected';
-            this.errorMessage = '';
         } catch (error) {
             // Silent auto-reconnect failures (scale off/out of range) are expected;
             // drop back to idle. Manual connect rethrows so connect() can report it.
@@ -283,12 +278,12 @@ Alpine.data('scalePairing', (config) => ({
             if (this.characteristic) {
                 await this.characteristic.stopNotifications();
             }
-            if (this.device && this.device.gatt.connected) {
+        } catch {
+            // Disconnect the device even if notifications already stopped.
+        } finally {
+            if (this.device?.gatt?.connected) {
                 this.device.gatt.disconnect();
             }
-        } catch (error) {
-            this.errorMessage = error.message || String(error);
-        } finally {
             this.status = 'idle';
         }
     },
