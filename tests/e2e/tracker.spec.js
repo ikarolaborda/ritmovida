@@ -302,6 +302,7 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
         await page.goto('/therapy');
         await signIn(page, email, password);
         await expect(page).toHaveURL('/therapy');
+        await page.waitForLoadState('domcontentloaded');
         const main = page.locator('[data-flux-main]');
         const button = key => main.getByRole('button', { name: t(key), exact: true });
         await main.getByText(t('Complete profile'), { exact: true }).click();
@@ -342,13 +343,18 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
         await page.goto('/prescriptions');
         await signIn(page, email, password);
         await expect(page).toHaveURL('/prescriptions');
+        await page.waitForLoadState('domcontentloaded');
         const main = page.locator('[data-flux-main]');
         await expect(main.getByText(t('AI parsing disabled — no API key configured.'))).toBeVisible();
+        const [chooser] = await Promise.all([
+            page.waitForEvent('filechooser'),
+            main.getByText(t('Choose file'), { exact: true }).click(),
+        ]);
         const input = main.locator('input[type=file]');
         await input.evaluate(element => {
             element.addEventListener('livewire-upload-finish', () => element.dataset.uploaded = 'true', { once: true });
         });
-        await input.setInputFiles({
+        await chooser.setFiles({
             name: 'sample.png', mimeType: 'image/png',
             buffer: readFileSync(new URL('../../public/icon-192.png', import.meta.url)),
         });
