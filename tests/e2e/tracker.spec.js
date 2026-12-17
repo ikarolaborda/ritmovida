@@ -477,12 +477,16 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
                 }
                 if (path === 'meals') {
                     await main.getByRole('button', { name: t('Add item'), exact: true }).click();
-                    await main.getByLabel(t('Food'), { exact: true }).fill('Test oats');
-                    await main.getByLabel(t('Grams'), { exact: true }).fill('50');
-                    await main.getByLabel(t('kcal/100g'), { exact: true }).fill('300');
+                    // The reference catalog lists Banana at 89. This entry uses the member's label.
+                    await main.getByLabel(t('Food'), { exact: true }).fill('Banana');
+                    await main.getByLabel(t('Grams'), { exact: true }).fill('150');
+                    await main.getByLabel(t('kcal/100g'), { exact: true }).fill('88');
+                    await expect(main.getByText('132 kcal', { exact: true })).toBeVisible();
                     await checkViewport(page);
                     await main.getByRole('button', { name: t('Log meal'), exact: true }).click();
-                    await expect(main.getByText('Test oats', { exact: true })).toBeVisible();
+                    await expect(main.getByText('Banana', { exact: true })).toBeVisible();
+                    await page.reload();
+                    await expect(main.getByText('132 kcal', { exact: true })).toBeVisible();
                 }
                 if (path === 'workouts') {
                     await main.getByRole('button', { name: t('Add exercise'), exact: true }).click();
@@ -494,12 +498,15 @@ for (const locale of ['en', 'pt_BR', 'nl_BE']) {
                 }
                 if (path === 'history') {
                     await expect(main).toContainText(t('Walking (3 mph)'));
-                    await expect(main).toContainText('150 kcal');
-                    await expect(main).toContainText('Test oats');
+                    await expect(main).toContainText('132 kcal');
+                    await expect(main).toContainText('Banana');
                     const all = main.getByRole('button', { name: t('All'), exact: true });
                     await all.click();
                     await expect(all).toHaveAttribute('aria-pressed', 'true');
-                    await expect(main).toContainText('Test oats');
+                    await expect(main).toContainText('Banana');
+                }
+                if (path === 'dashboard') {
+                    await expect(main.getByText('132 kcal', { exact: true }).first()).toBeVisible();
                 }
                 if (path === 'coach') {
                     const suggestion = main.locator('[data-coach-prompt]').first();

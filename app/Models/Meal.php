@@ -55,4 +55,20 @@ class Meal extends Model
     {
         return (int) $this->items->sum(fn (MealItem $item): float => $item->calories());
     }
+
+    /** @return array{kcal: int, protein_g: float, carbs_g: float, fat_g: float, fiber_g: float} */
+    public function nutritionTotals(): array
+    {
+        $totals = ['kcal' => $this->totalCalories(), 'protein_g' => 0.0, 'carbs_g' => 0.0, 'fat_g' => 0.0, 'fiber_g' => 0.0];
+
+        foreach ($this->items as $item) {
+            $nutrition = $item->nutritionPer100g();
+            $factor = (float) $item->grams / 100;
+            foreach (['protein_g', 'carbs_g', 'fat_g', 'fiber_g'] as $nutrient) {
+                $totals[$nutrient] += $nutrition[$nutrient.'_per_100g'] * $factor;
+            }
+        }
+
+        return $totals;
+    }
 }

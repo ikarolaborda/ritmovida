@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Livewire\Pages;
 
+use App\Agents\HealthCoach\Tools\GetMealSummaryTool;
+use App\Models\Food;
 use App\Models\Meal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,6 +63,32 @@ final class MealsIndexTest extends TestCase
 
         $this->assertDatabaseHas('foods', ['name' => 'Banana', 'kcal_per_100g' => 89]);
         $this->assertDatabaseHas('meals', ['user_id' => $user->id, 'type' => 'snack']);
+    }
+
+    #[Test]
+    public function daily_totals_use_the_members_label_on_every_screen(): void
+    {
+        Food::factory()->create(['name' => 'Banana', 'brand' => null, 'kcal_per_100g' => 89]);
+        $user = User::factory()->create(['locale' => 'en']);
+        $this->actingAs($user);
+
+        Volt::test('pages.meals.index')
+            ->call('addItem')
+            ->set('items.0.name', 'Banana')
+            ->set('items.0.grams', 150)
+            ->set('items.0.kcal_per_100g', 88)
+            ->set('items.0.protein_g_per_100g', 3.5)
+            ->assertSee('132 kcal')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('132 kcal')
+            ->assertSee('5.3');
+
+        $this->get('/dashboard')->assertOk()->assertSee('132 kcal');
+        $this->get('/history')->assertOk()->assertSee('132 kcal');
+        $summary = json_decode((new GetMealSummaryTool($user))()->handle(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(132, $summary['days'][0]['kcal']);
+        $this->assertSame(5.3, $summary['days'][0]['protein_g']);
     }
 
     #[Test]

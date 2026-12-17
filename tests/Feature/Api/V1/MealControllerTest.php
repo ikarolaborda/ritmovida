@@ -89,6 +89,39 @@ final class MealControllerTest extends TestCase
     }
 
     #[Test]
+    public function matching_food_names_preserve_each_members_nutrition_and_prior_meals(): void
+    {
+        $food = Food::factory()->create([
+            'name' => 'Banana', 'brand' => null, 'kcal_per_100g' => 89,
+            'protein_g_per_100g' => 1.1, 'fat_g_per_100g' => 0.3,
+        ]);
+        $older = MealItem::factory()->create(['food_id' => $food->id, 'grams' => 100]);
+        $this->assertNull($older->nutrition_snapshot);
+
+        Sanctum::actingAs(User::factory()->create());
+        $entry = ['name' => 'Banana', 'grams' => 150, 'kcal_per_100g' => 88, 'protein_g_per_100g' => 0];
+        $meal = $this->postJson('/api/v1/meals', ['type' => 'breakfast', 'items' => [$entry]])
+            ->assertCreated()
+            ->assertJsonPath('data.total_calories', 132)
+            ->assertJsonPath('data.items.0.protein_g_per_100g', 0)
+            ->assertJsonPath('data.items.0.fat_g_per_100g', 0.3)
+            ->json('data.id');
+
+        $entry['kcal_per_100g'] = 92;
+        $this->putJson('/api/v1/meals/'.$meal, ['type' => 'breakfast', 'items' => [$entry]])
+            ->assertOk()->assertJsonPath('data.total_calories', 138);
+        $this->assertDatabaseCount('foods', 1);
+        $this->assertSame(89, $food->refresh()->kcal_per_100g);
+        $this->assertSame(89.0, $older->refresh()->calories());
+
+        $food->update(['fat_g_per_100g' => 2]);
+        $this->getJson('/api/v1/meals')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.items.0.kcal_per_100g', 92)
+            ->assertJsonPath('data.0.items.0.fat_g_per_100g', 0.3);
+    }
+
+    #[Test]
     public function it_rejects_a_meal_with_no_items(): void
     {
         $user = User::factory()->create();

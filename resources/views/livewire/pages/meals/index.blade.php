@@ -8,6 +8,7 @@ use App\Enums\MealTypeEnum;
 use App\Services\Ai\EnsureAiQuota;
 use App\Services\Ai\QuotaDecision;
 use App\Models\Meal;
+use App\Models\MealItem;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
@@ -155,10 +156,10 @@ new class extends Component
             'name' => '',
             'grams' => 100,
             'kcal_per_100g' => 0,
-            'protein_g_per_100g' => 0,
-            'carbs_g_per_100g' => 0,
-            'fat_g_per_100g' => 0,
-            'fiber_g_per_100g' => 0,
+            'protein_g_per_100g' => null,
+            'carbs_g_per_100g' => null,
+            'fat_g_per_100g' => null,
+            'fiber_g_per_100g' => null,
         ];
     }
 
@@ -189,7 +190,7 @@ new class extends Component
             type: $data['type'],
             loggedAt: $data['loggedAt'],
             notes: $data['notes'] ?? null,
-            items: $this->items,
+            items: $data['items'],
         );
 
         session()->flash('status', __('Meal logged.'));
@@ -206,7 +207,7 @@ new class extends Component
 
     public function itemCalories(array $item): int
     {
-        return (int) round(((float) ($item['grams'] ?? 0)) / 100.0 * ((float) ($item['kcal_per_100g'] ?? 0)));
+        return (int) MealItem::portionCalories((float) ($item['grams'] ?? 0), (float) ($item['kcal_per_100g'] ?? 0));
     }
 
     /**
@@ -238,24 +239,18 @@ new class extends Component
     #[Computed]
     public function todayTotals(): array
     {
-        $totals = ['kcal' => 0.0, 'protein' => 0.0, 'carbs' => 0.0, 'fat' => 0.0];
+        $totals = ['kcal' => 0, 'protein' => 0.0, 'carbs' => 0.0, 'fat' => 0.0];
 
         foreach ($this->todaysMeals as $meal) {
-            foreach ($meal->items as $item) {
-                if ($item->food === null) {
-                    continue;
-                }
-
-                $factor = (float) $item->grams / 100.0;
-                $totals['kcal'] += (int) $item->food->kcal_per_100g * $factor;
-                $totals['protein'] += (float) $item->food->protein_g_per_100g * $factor;
-                $totals['carbs'] += (float) $item->food->carbs_g_per_100g * $factor;
-                $totals['fat'] += (float) $item->food->fat_g_per_100g * $factor;
-            }
+            $nutrition = $meal->nutritionTotals();
+            $totals['kcal'] += $nutrition['kcal'];
+            $totals['protein'] += $nutrition['protein_g'];
+            $totals['carbs'] += $nutrition['carbs_g'];
+            $totals['fat'] += $nutrition['fat_g'];
         }
 
         return [
-            'kcal' => (int) round($totals['kcal']),
+            'kcal' => $totals['kcal'],
             'protein' => round($totals['protein'], 1),
             'carbs' => round($totals['carbs'], 1),
             'fat' => round($totals['fat'], 1),

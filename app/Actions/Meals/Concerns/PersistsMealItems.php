@@ -31,19 +31,14 @@ trait PersistsMealItems
 
             $food = Food::query()->firstOrCreate(
                 ['name' => $name, 'brand' => ($item['brand'] ?? null) ?: null],
-                [
-                    'kcal_per_100g' => (int) round((float) ($item['kcal_per_100g'] ?? 0)),
-                    'protein_g_per_100g' => round((float) ($item['protein_g_per_100g'] ?? 0), 2),
-                    'carbs_g_per_100g' => round((float) ($item['carbs_g_per_100g'] ?? 0), 2),
-                    'fat_g_per_100g' => round((float) ($item['fat_g_per_100g'] ?? 0), 2),
-                    'fiber_g_per_100g' => round((float) ($item['fiber_g_per_100g'] ?? 0), 2),
-                ],
+                MealItem::normalizeNutrition($item),
             );
 
             MealItem::query()->create([
                 'meal_id' => $meal->id,
                 'food_id' => $food->id,
                 'grams' => round((float) ($item['grams'] ?? 0), 2),
+                'nutrition_snapshot' => MealItem::normalizeNutrition($item, $food),
             ]);
         }
     }

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'meal_id',
     'food_id',
     'grams',
+    'nutrition_snapshot',
 ])]
 class MealItem extends Model
 {
@@ -27,6 +28,7 @@ class MealItem extends Model
     {
         return [
             'grams' => 'decimal:2',
+            'nutrition_snapshot' => 'array',
         ];
     }
 
@@ -46,8 +48,36 @@ class MealItem extends Model
         return $this->belongsTo(Food::class);
     }
 
+    /**
+     * Keep explicit zeroes. Only missing values inherit the catalog defaults.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, int|float>
+     */
+    public static function normalizeNutrition(array $values, ?Food $defaults = null): array
+    {
+        return [
+            'kcal_per_100g' => (int) round((float) ($values['kcal_per_100g'] ?? $defaults?->kcal_per_100g ?? 0)),
+            'protein_g_per_100g' => round((float) ($values['protein_g_per_100g'] ?? $defaults?->protein_g_per_100g ?? 0), 2),
+            'carbs_g_per_100g' => round((float) ($values['carbs_g_per_100g'] ?? $defaults?->carbs_g_per_100g ?? 0), 2),
+            'fat_g_per_100g' => round((float) ($values['fat_g_per_100g'] ?? $defaults?->fat_g_per_100g ?? 0), 2),
+            'fiber_g_per_100g' => round((float) ($values['fiber_g_per_100g'] ?? $defaults?->fiber_g_per_100g ?? 0), 2),
+        ];
+    }
+
+    /** @return array<string, int|float> */
+    public function nutritionPer100g(): array
+    {
+        return $this->nutrition_snapshot ?? self::normalizeNutrition([], $this->food);
+    }
+
+    public static function portionCalories(float $grams, float $kcalPer100g): float
+    {
+        return round(round($grams, 2) / 100 * round($kcalPer100g), 1);
+    }
+
     public function calories(): float
     {
-        return round(((float) $this->grams / 100.0) * (int) $this->food->kcal_per_100g, 1);
+        return self::portionCalories((float) $this->grams, $this->nutritionPer100g()['kcal_per_100g']);
     }
 }
